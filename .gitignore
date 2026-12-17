@@ -1,0 +1,7 @@
+# Build output
+/target/
+
+# IDE files
+.idea/
+.vscode/
+*.iml
