@@ -38,6 +38,14 @@ Every text in the UI goes through a translation key. See "Translations" in `docs
 5. A second agent with fresh context reviews against the issue and `docs/architecture.md`.
 6. Only the maintainer merges.
 
+### Implementing a ticket
+
+`/implement #<number>` is the whole instruction. It covers these steps without asking:
+
+1. Before the first change, create the branch `<type>/<number>-<short-name>` from an up-to-date `main`, such as `feat/30-health-endpoint`.
+2. Test at the seams given by the matching level under "Testing" in `docs/architecture.md`. They count as agreed. Ask only if no level fits.
+3. After the commit, push the branch and open a pull request with `Closes #<number>` in the description.
+
 ## Risk areas
 
 The maintainer reads every line of changes to:
