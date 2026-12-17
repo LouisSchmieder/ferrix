@@ -25,6 +25,14 @@ cargo test
 - `docs/vision.md`: when a request may be out of scope; name the conflict before building it
 - `GLOSSARY.md`: before naming a type, table, endpoint or UI element
 
+## No panics
+
+Production code has no panic paths. Return an error instead, also for cases that "cannot happen".
+
+- The workspace lints in `Cargo.toml` make Clippy reject `unwrap`, `expect`, `panic!`, `todo!`, `unreachable!`, and indexing or slicing that can fail. Every crate inherits them with `[lints] workspace = true`.
+- Clippy does not see every panic. Also avoid `assert!`, division by a value that may be zero, and library functions that document a "Panics" section.
+- Never silence these lints with `#[allow]` in production code. Tests may panic; helpers in `tests/` need an `#![allow]` at the top of the file.
+
 ## UI texts
 
 Every text in the UI goes through a translation key. See "Translations" in `docs/architecture.md`.

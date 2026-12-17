@@ -12,8 +12,8 @@ const LISTEN_ADDRESS_VARIABLE: &str = "FERRIX_LISTEN_ADDRESS";
 const DEFAULT_LISTEN_ADDRESS: &str = "127.0.0.1:3000";
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
-    tracing_subscriber::fmt().json().init();
+async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
+    tracing_subscriber::fmt().json().try_init()?;
 
     let address = match env::var(LISTEN_ADDRESS_VARIABLE) {
         Ok(address) => address,
