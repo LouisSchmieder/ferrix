@@ -20,6 +20,7 @@ cargo test
 
 - `docs/architecture.md`: before adding a dependency, crate, table, endpoint or Git operation
 - `docs/adr/`: before questioning or changing a technical decision
+- The epic, with `gh issue view <number>`: before working on one of its tickets. IDs such as E1.5 are in the issue titles.
 - `docs/roadmap.md`: before planning work or creating issues
 - `docs/vision.md`: when a request may be out of scope; name the conflict before building it
 - `GLOSSARY.md`: before naming a type, table, endpoint or UI element
@@ -32,9 +33,10 @@ Every text in the UI goes through a translation key. See "Translations" in `docs
 
 1. One issue, one branch, one pull request. `main` changes only through pull requests.
 2. Stay within the issue. Report other problems you find instead of fixing them along the way.
-3. An architecture change comes with a new or superseding ADR in the same pull request.
-4. A second agent with fresh context reviews against the issue and `docs/architecture.md`.
-5. Only the maintainer merges.
+3. Tick off "Done when" items once they are met. Propose changes to their wording in a comment; the maintainer edits them.
+4. An architecture change comes with a new or superseding ADR in the same pull request.
+5. A second agent with fresh context reviews against the issue and `docs/architecture.md`.
+6. Only the maintainer merges.
 
 ## Risk areas
 
