@@ -30,7 +30,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 }
 
 fn router() -> Router {
-    // Pages live below `/-/` so that they never collide with a group name.
+    // Instance-level routes live below `/-/`, apart from the paths of groups and projects.
     Router::new().route("/-/health", get(StatusCode::OK)).layer(
         TraceLayer::new_for_http()
             .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
