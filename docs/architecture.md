@@ -1,0 +1,208 @@
+# Architecture
+
+Terms follow the [glossary](../GLOSSARY.md). The reasons behind the main decisions are in the [ADRs](adr/).
+
+## Overview
+
+```
+ browser        CI / scripts         git client
+    |                 |             HTTPS |  | SSH
+    v                 v                   v  v
+ ferrix-web       ferrix-api        ferrix-transport      entry points
+    \                 |                   /
+     +----------------+------------------+
+                      v
+   merge-requests, reports, webhooks, projects, accounts  domain
+                      |
+          +-----------+-----------+
+          v                       v
+      ferrix-db               ferrix-git                  foundation
+          |                       |
+     PostgreSQL          git binary and gix
+                                  |
+                             local disk
+```
+
+All of this is one process, built as the single binary `ferrix`.
+
+## Stack
+
+| Concern | Choice | Decision |
+|---|---|---|
+| HTTP | axum on Tokio | |
+| UI | Leptos, server-rendered with islands; Tailwind and a small component set of our own | [ADR-0003](adr/0003-leptos-islands.md) |
+| Database | PostgreSQL only, through sqlx | [ADR-0002](adr/0002-postgresql-with-sqlx.md) |
+| Git | `git` binary for protocol and writes, gix for reads | [ADR-0005](adr/0005-git-binary-and-gix.md) |
+| SSH | russh, built in | [ADR-0006](adr/0006-built-in-ssh.md) |
+| Telemetry | `tracing`, Prometheus, optional OTLP export | |
+
+## Crates
+
+A crate is created when its first epic starts.
+
+| Layer | Crate | Responsibility |
+|---|---|---|
+| 4 Binary | `ferrix-server` | Configuration, start-up, command line, wiring |
+| 3 Entry points | `ferrix-web` | Leptos pages and islands |
+| | `ferrix-api` | Public JSON API under `/api/v1` |
+| | `ferrix-transport` | Git over HTTP and SSH |
+| 2 Domain | `ferrix-merge-requests` | Merge requests, reviews, merge rules, merging |
+| | `ferrix-reports` | Commit statuses, report parsing, comparison |
+| | `ferrix-webhooks` | Delivery to external systems |
+| | `ferrix-projects` | Groups, projects, members, permissions, protected branches |
+| | `ferrix-accounts` | Users, identities, sessions, tokens, SSH keys |
+| 1 Foundation | `ferrix-git` | The only access to repositories |
+| | `ferrix-db` | Connections, migrations, job queue, events |
+| | `ferrix-types` | IDs and shared types; also compiles to WASM |
+
+Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
+
+1. Dependencies point downwards. Within the foundation, only `ferrix-types` may be used by the others.
+2. Within the domain the order is `accounts` ← `projects` ← `reports` ← `merge-requests`. `webhooks` may use `projects`. Reports know commits and never merge requests.
+3. Every table belongs to one crate. Other crates call that crate's functions.
+4. Anything that has to flow the other way travels as an event stored in the database.
+5. Entry points translate and authenticate. Rules live in the domain, so web, API and Git transport behave the same. In particular, Leptos server functions call domain functions and contain no logic of their own.
+6. In the WASM build, `ferrix-web` depends on `ferrix-types` and on no other Ferrix crate.
+
+## Git access
+
+`ferrix-git` exposes operations in the language of the product, such as "diff two commits" or "merge these branches". Its interface is shaped so that it can become a separate storage service:
+
+- Repositories are addressed by project ID. Paths and open handles stay inside.
+- Functions are async, large data is streamed, and types are serialisable.
+- No type from gix and no text output from `git` crosses the boundary.
+- It is a concrete implementation. A trait comes with the second implementation.
+
+The server checks at start-up that a recent enough `git` is available.
+
+### Storage
+
+- Repositories live on the local file system under their project ID, so renaming a project moves nothing on disk.
+- Git is the truth for branches and commits, PostgreSQL for everything else. Branch data in the database is derived; a job reconciles it after a crash between a push and its database entry.
+- Projects use SHA-1 (default) or SHA-256, chosen at creation and fixed afterwards. No code assumes a length for commit IDs.
+- Each merge request keeps internal refs to its states, so diffs and comments survive force pushes and deleted branches.
+
+### Caching
+
+Results derived from commits and objects, such as diffs and highlighted files, are cached under their object IDs and can never go stale. Branch names are always resolved fresh. The cache lives in memory, has a fixed size limit and may be lost at any time. Permissions are checked before the cache is read.
+
+### Push
+
+1. `ferrix-transport` authenticates the client and checks permissions.
+2. It starts `git receive-pack` and passes the streams through.
+3. A `pre-receive` hook asks the running Ferrix process whether each ref update is allowed. On rejection, Git discards the new objects.
+4. After acceptance an event is stored. Merge requests and webhooks react to it.
+
+Fetch works the same way with `git upload-pack` and needs no hook. HTTP uses the smart protocol, version 2 included.
+
+SSH accepts public keys only and runs nothing but `git-upload-pack` and `git-receive-pack`. Shells, forwarding, compression and certificates are off. Connections, login time and attempts are limited. SSH can be disabled.
+
+## Merge requests
+
+Every enabled merge rule is checked again at the moment of merging, against the current state of both branches. The target ref is only moved if it still points where the check saw it.
+
+Rules per protected branch:
+
+- No direct push
+- Minimum number of approvals, default 0; whether the author's own approval counts is a setting, default no
+- New commits invalidate approvals; can be turned off
+- Named commit statuses must be successful
+- All discussions are resolved
+
+Methods are merge commit, squash and fast-forward; maintainers choose which are allowed. Conflicts are resolved locally by the developer.
+
+## Reports and widgets
+
+External CI systems send commit statuses and reports through the public API. Supported formats are JUnit for tests, Cobertura and LCOV for coverage, and SARIF for lint and security findings.
+
+- A report is identified by commit, type and name. A new upload replaces the old one.
+- Reports are parsed in a background job. Parsed data is kept; the original is deleted after a configurable time, 90 days by default.
+- A broken report is shown as an error in the widget.
+- Reports never block a merge. Commit statuses do.
+- The baseline is the merge base, with a fallback ([ADR-0010](adr/0010-report-baseline.md)). The widget always says what it compared with.
+
+Originals are stored behind a narrow blob interface, on local disk in v1.
+
+## Users and permissions
+
+- Roles are fixed bundles of permissions. Code asks for a permission, never for a role, so custom roles can be added later.
+- Roles add up along the group tree and cannot be lowered further down ([ADR-0008](adr/0008-nested-groups.md)). One function in `ferrix-projects` computes the effective role for every entry point.
+- A group or project is never more visible than the group above it.
+- Groups nest up to 20 levels, a technical limit against abuse.
+- Renaming keeps redirects from old URLs. Moving between groups is not part of v1.
+- URLs separate path and page with `/-/`: `acme/backend/billing/-/merge_requests/12`.
+
+| Client | Credential |
+|---|---|
+| Browser | Passkey, or password with optional TOTP or passkey as second factor; sessions stored in PostgreSQL |
+| Git over HTTPS | Personal access token |
+| Git over SSH | Public key from the user's profile |
+| CI and integrations | Project token |
+
+- There is no open registration. Admins invite users with a link. The first admin is created on the command line, which is also the emergency access.
+- Passwords are hashed with Argon2id. Tokens are stored hashed, shown once, limited in scope and have an expiry date.
+- Sensitive actions require fresh authentication and are recorded in an audit log. Login attempts are limited.
+- Admins can require a second factor for the whole instance.
+- Passkeys are bound to the domain and need HTTPS.
+
+## Translations
+
+English is the only language in v1, but adding one must not require code changes outside the translation files:
+
+- Every text in the UI comes from a translation file through a key, including plurals and placeholders. Sentences are never assembled from parts.
+- Dates, numbers and relative times are formatted for the active locale.
+- Domain crates and the API return stable error codes; `ferrix-web` turns them into text.
+- Islands receive only the texts they need, so translations do not inflate the WASM.
+- User content, logs, the command line and API field names are not translated.
+
+## Untrusted input
+
+Repository contents, uploaded reports and webhook targets come from users. Uploads and pushes have size limits, XML is parsed without external entities, and user content is never output as unescaped HTML. Webhook delivery refuses internal network targets unless an admin allows them.
+
+## Scaling
+
+v1 runs as one instance. Sessions, jobs, locks and events live in PostgreSQL and memory holds only disposable data. Together with the `ferrix-git` boundary, that leaves the way open to several instances ([ADR-0007](adr/0007-single-instance-prepared-for-more.md)).
+
+## Testing
+
+Tests run against real components instead of mocks.
+
+| Level | Covers | How |
+|---|---|---|
+| Unit | Effective roles, parsers, comparison, merge rules | Pure functions, real sample reports |
+| Database | Queries and migrations | Real PostgreSQL, a fresh database per test |
+| Git | `ferrix-git` | Real repositories in SHA-1 and SHA-256 |
+| Protocol | Clone, fetch, push, force push, rejected push, large repository, aborted transfer | Real `git` client against a running server, over HTTPS and SSH |
+| Permissions | Every role against every action on every entry point | One table; an endpoint without an entry fails the test |
+| Browser | Sign in, open, comment on and merge a merge request | Playwright, CI only |
+| Budgets | WASM size (fails the check), idle memory (reported only) | CI only |
+
+`cargo test` runs everything except the last two. It needs `git` and PostgreSQL, the latter started through Docker Compose. A missing database is a failure with instructions, never a skipped test. The target is under two minutes for a full run.
+
+## Continuous integration
+
+GitHub Actions, with the same commands as on a developer's machine:
+
+- **Pull request, required:** format, clippy, `cargo test`, WASM build, sqlx metadata up to date, `cargo deny`
+- **Pull request, separate job:** browser tests and budgets
+- **Daily:** check for newly published vulnerabilities
+- **Version tag:** build the release
+
+## Deployment
+
+- The recommended way is the container image with the provided Compose file, which includes PostgreSQL. Binaries are available for other setups.
+- Ferrix serves plain HTTP behind a reverse proxy, or TLS itself with a given certificate and key. The Compose file includes Caddy as an example.
+- Configuration is a TOML file; every value can be overridden by an environment variable.
+- Migrations run at start-up. There is no downgrade; the way back is a backup.
+- `ferrix backup` and `ferrix restore` cover database, repositories and blobs.
+- Logs are structured, and there is a health endpoint. Prometheus metrics cover HTTP, Git operations, jobs, reports, webhooks, cache and database. Their labels contain no user or project names, and the endpoint is not public by default.
+
+## Open points
+
+| Question | Settled in |
+|---|---|
+| Do islands hold up with very large diffs, and what is the WASM size budget? | E0.3 |
+| Which syntax highlighter? | E0.3 |
+| Is the soft goal of 256 MB idle memory realistic? | E0.3, first measurement |
+| Which translation library works with islands? | E0.4 |
+| How are comments carried over when the commented line changes? | E2.2 |

@@ -1,0 +1,90 @@
+# Ferrix
+
+Ferrix hosts Git repositories and brings review and pipeline results together in the merge request.
+
+## Organisation
+
+**Instance**:
+One running installation of Ferrix with its own users, groups and projects.
+_Avoid_: Server, tenant
+
+**Group**:
+A named container for projects and other groups. Groups nest.
+_Avoid_: Namespace, organisation, team
+
+**Project**:
+One Git repository together with its merge requests, reports, members and settings. It belongs to exactly one group.
+_Avoid_: Repo (when the whole project is meant)
+
+**Repository**:
+Only the Git data of a project.
+
+**Visibility**:
+Who can read without being a member: nobody (**private**) or every signed-in user (**internal**).
+
+## People and access
+
+**User**:
+A person with an account on the instance.
+_Avoid_: Account, member (when no group or project is meant)
+
+**Identity**:
+One way for a user to prove who they are, such as a local password or an external provider. A user can have several.
+
+**Member**:
+A user who holds a role in a group or project.
+
+**Role**:
+A named bundle of permissions: **Reader**, **Developer** or **Maintainer**.
+
+**Permission**:
+A single allowed action, such as "change protected branches".
+_Avoid_: Right, access level
+
+**Effective role**:
+The highest role a user holds on a project or on any group above it.
+
+**Instance admin**:
+A user who manages the instance itself.
+_Avoid_: Owner, root
+
+**Personal access token**:
+A credential that acts as a user, limited in scope and time.
+
+**Project token**:
+A credential that belongs to a project and to no person, meant for CI systems and integrations.
+_Avoid_: Bot user, deploy token
+
+## Merge requests
+
+**Merge request** (MR):
+A proposal to bring a source branch into a target branch of the same project.
+_Avoid_: Pull request
+
+**Discussion**:
+A thread of comments on a merge request, optionally tied to a line, that is open or resolved.
+
+**Approval**:
+A reviewer's consent to the current state of a merge request.
+
+**Protected branch**:
+A branch with rules about who may change it and what a merge into it requires.
+
+**Merge rule**:
+One condition that must hold before a merge into a protected branch.
+
+## Pipeline results
+
+**Commit status**:
+A named state (pending, success, failure) that an external system reports for a commit. It can block a merge.
+_Avoid_: Check, build status
+
+**Report**:
+A structured result uploaded for a commit, identified by commit, type and name. It never blocks a merge.
+_Avoid_: Artifact
+
+**Widget**:
+The display of one kind of report inside a merge request.
+
+**Baseline**:
+The report on the target branch that a merge request's report is compared with.
