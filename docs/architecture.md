@@ -230,6 +230,8 @@ GitHub Actions, with the same commands as on a developer's machine:
 - **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
 - **Version tag:** build the release
 
+In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7855561221), before most features existed, an idle Ferrix took 8 MB of memory. The soft goal of 256 MB therefore stays, and every pull request shows the current value.
+
 ## Deployment
 
 - The recommended way is the container image with the provided Compose file, which includes PostgreSQL. Binaries are available for other setups.
@@ -243,6 +245,5 @@ GitHub Actions, with the same commands as on a developer's machine:
 
 | Question | Settled in |
 |---|---|
-| Is the soft goal of 256 MB idle memory realistic? | E0.3, first measurement |
 | Which translation library works with islands? | E0.4 |
 | How are comments carried over when the commented line changes? | E2.2 |

@@ -48,6 +48,7 @@ measure_assets() {
   echo "$total"
 }
 
+# Starts the server and sets `address` once it listens.
 start_server() {
   FERRIX_LISTEN_ADDRESS=127.0.0.1:0 \
     FERRIX_DATABASE_URL="${FERRIX_DATABASE_URL:-postgres://ferrix:ferrix@127.0.0.1:5432/ferrix}" \
@@ -72,6 +73,8 @@ measure_memory() {
   # The server has ended in the meantime.
   [[ -n "$kib" ]] || return 1
   memory=$((kib * 1024))
+  # An outage of the database, for example. The server was then not idle.
+  ! grep --quiet '"level":"ERROR"' "$directory/log"
 }
 
 failed=no
