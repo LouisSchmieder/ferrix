@@ -4,14 +4,17 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use sqlx::migrate::{MigrateError, Migrator};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use sqlx::{Connection, PgConnection, PgPool};
+use sqlx::postgres::PgConnectOptions;
+use sqlx::{Connection, PgConnection};
 use url::Url;
 
+mod database;
 pub mod events;
 pub mod jobs;
 #[cfg(feature = "test-database")]
 pub mod test_database;
+
+pub use database::{Database, DatabaseSettings};
 
 static MIGRATOR: Migrator = sqlx::migrate!();
 
@@ -69,7 +72,12 @@ pub enum Error {
 }
 
 /// Connects to the PostgreSQL that `url` points to and checks its version.
-pub async fn connect(url: &str) -> Result<PgPool, Error> {
+pub async fn connect(url: &str) -> Result<Database, Error> {
+    connect_with(url, DatabaseSettings::default()).await
+}
+
+/// Like [`connect`], with other settings than the default ones.
+pub async fn connect_with(url: &str, settings: DatabaseSettings) -> Result<Database, Error> {
     let options = parse(url)?;
     // A single connection first, because a pool hides the reason while it keeps trying.
     let version = tokio::time::timeout(CONNECT_TIMEOUT, server_version(&options))
@@ -77,13 +85,16 @@ pub async fn connect(url: &str) -> Result<PgPool, Error> {
         .map_err(|_| Error::Timeout)?
         .map_err(Error::Connection)?;
     check_version(version)?;
-    Ok(PgPoolOptions::new().connect_lazy_with(options))
+    Ok(Database::new(options, settings))
 }
 
 /// Brings the schema up to date. A lock in the database keeps other processes from migrating at
-/// the same time.
-pub async fn migrate(pool: &PgPool) -> Result<(), Error> {
-    MIGRATOR.run(pool).await.map_err(|error| match error {
+/// the same time. A migration has no time limit, because it can rightly take long.
+pub async fn migrate(database: &Database) -> Result<(), Error> {
+    let mut lease = database.lease().await.map_err(Error::Connection)?;
+    let result = MIGRATOR.run(&mut *lease.connection).await;
+    lease.finished = true;
+    result.map_err(|error| match error {
         MigrateError::VersionMissing(version) => Error::UnknownMigration(version),
         error => Error::Migration(error),
     })

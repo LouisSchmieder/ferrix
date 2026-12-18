@@ -3,25 +3,23 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use std::future::Ready;
-use std::io::{self, Write};
-use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::{Logs, Proxy};
+use ferrix_db::DatabaseSettings;
 use ferrix_db::jobs::{self, HandlerError, Handlers, Job, Worker, WorkerSettings};
 use ferrix_db::test_database::TestDatabase;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 use time::OffsetDateTime;
-use tokio::io::copy_bidirectional;
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use tokio::sync::{Barrier, Notify, watch};
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::sync::{Barrier, Notify};
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
-use tracing::subscriber::DefaultGuard;
+
+mod common;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -42,7 +40,7 @@ fn greet(name: &str) -> Greet {
 
 async fn database() -> (TestDatabase, PgPool) {
     let database = TestDatabase::migrated().await.expect("a test database");
-    let pool = ferrix_db::connect(database.url()).await.expect("a pool");
+    let pool = PgPool::connect(database.url()).await.expect("a pool");
     (database, pool)
 }
 
@@ -59,16 +57,34 @@ fn settings() -> WorkerSettings {
     }
 }
 
-/// Gives up on the database quickly.
-fn impatient() -> WorkerSettings {
-    WorkerSettings {
-        database_timeout: Duration::from_millis(300),
-        ..settings()
+/// A single connection, so that one lost for good is noticed. Gives up on the database quickly.
+fn impatient() -> DatabaseSettings {
+    DatabaseSettings {
+        max_connections: 1,
+        timeout: Duration::from_millis(300),
+        test_timeout: Duration::from_millis(100),
     }
 }
 
-fn start(pool: &PgPool, handlers: Handlers, settings: WorkerSettings) -> JoinHandle<()> {
-    tokio::spawn(Worker::new(pool.clone(), handlers, settings).run())
+async fn start(
+    database: &TestDatabase,
+    handlers: Handlers,
+    settings: WorkerSettings,
+) -> JoinHandle<()> {
+    let database = ferrix_db::connect(database.url())
+        .await
+        .expect("a connection");
+    tokio::spawn(Worker::new(database, handlers, settings).run())
+}
+
+/// Starts a worker whose connections the test can interrupt.
+async fn start_behind(
+    proxy: &Proxy,
+    handlers: Handlers,
+    settings: WorkerSettings,
+) -> JoinHandle<()> {
+    let database = proxy.connect(impatient()).await;
+    tokio::spawn(Worker::new(database, handlers, settings).run())
 }
 
 /// A handler that reports the name in each job it runs.
@@ -108,49 +124,9 @@ async fn wait_for_stored_jobs(pool: &PgPool, expected: i64) {
     .expect("the number of stored jobs should change");
 }
 
-/// Collects the logs of the current thread, on which a test and its worker run.
-#[derive(Clone, Default)]
-struct Logs(Arc<Mutex<Vec<u8>>>);
-
-impl Logs {
-    fn capture() -> (Self, DefaultGuard) {
-        let logs = Self::default();
-        let writer = logs.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .json()
-            .with_writer(move || writer.clone())
-            .finish();
-        (logs, tracing::subscriber::set_default(subscriber))
-    }
-
-    async fn wait_for(&self, text: &str) {
-        timeout(TIMEOUT, async {
-            while !self.text().contains(text) {
-                sleep(Duration::from_millis(5)).await;
-            }
-        })
-        .await
-        .unwrap_or_else(|_| panic!("no log entry with {text:?}: {}", self.text()));
-    }
-
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.0.lock().expect("the logs")).into_owned()
-    }
-}
-
-impl Write for Logs {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().expect("the logs").write(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
 #[tokio::test]
 async fn a_job_exists_exactly_when_its_transaction_is_committed() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     let mut rolled_back = pool.begin().await.expect("a transaction");
     jobs::create(&mut rolled_back, &greet("nobody"))
         .await
@@ -160,18 +136,18 @@ async fn a_job_exists_exactly_when_its_transaction_is_committed() {
     assert_eq!(stored_jobs(&pool).await, 1);
 
     let (handlers, mut names) = reporting();
-    start(&pool, handlers, settings());
+    start(&database, handlers, settings()).await;
 
     assert_eq!(next(&mut names).await, "Ada");
 }
 
 #[tokio::test]
 async fn a_completed_job_is_deleted() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create(&pool, &greet("Ada")).await;
 
     let (handlers, mut names) = reporting();
-    start(&pool, handlers, settings());
+    start(&database, handlers, settings()).await;
 
     assert_eq!(next(&mut names).await, "Ada");
     wait_for_stored_jobs(&pool, 0).await;
@@ -179,7 +155,7 @@ async fn a_completed_job_is_deleted() {
 
 #[tokio::test]
 async fn a_postponed_job_does_not_run_early() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     let time = OffsetDateTime::now_utc() + Duration::from_millis(500);
     let mut transaction = pool.begin().await.expect("a transaction");
     jobs::create_at(&mut transaction, &greet("later"), time)
@@ -189,7 +165,7 @@ async fn a_postponed_job_does_not_run_early() {
     create(&pool, &greet("now")).await;
 
     let (handlers, mut names) = reporting();
-    start(&pool, handlers, settings());
+    start(&database, handlers, settings()).await;
 
     assert_eq!(next(&mut names).await, "now");
     assert_eq!(next(&mut names).await, "later");
@@ -200,7 +176,7 @@ async fn a_postponed_job_does_not_run_early() {
 async fn jobs_run_at_once_up_to_the_limit() {
     const LIMIT: usize = 2;
 
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     for _ in 0..3 * LIMIT {
         create(&pool, &greet("Ada")).await;
     }
@@ -228,7 +204,7 @@ async fn jobs_run_at_once_up_to_the_limit() {
         concurrency: 2,
         ..settings()
     };
-    start(&pool, handlers, settings);
+    start(&database, handlers, settings).await;
 
     wait_for_stored_jobs(&pool, 0).await;
     assert_eq!(highest.load(Ordering::SeqCst), LIMIT);
@@ -238,15 +214,15 @@ async fn jobs_run_at_once_up_to_the_limit() {
 async fn two_workers_do_not_run_the_same_job() {
     const JOBS: usize = 100;
 
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     for number in 0..JOBS {
         create(&pool, &greet(&format!("{number:03}"))).await;
     }
 
     let (first, mut first_names) = reporting();
     let (second, mut second_names) = reporting();
-    start(&pool, first, settings());
-    start(&pool, second, settings());
+    start(&database, first, settings()).await;
+    start(&database, second, settings()).await;
     wait_for_stored_jobs(&pool, 0).await;
 
     let mut names = Vec::new();
@@ -262,7 +238,7 @@ async fn two_workers_do_not_run_the_same_job() {
 
 #[tokio::test]
 async fn no_transaction_is_open_while_a_handler_runs() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create(&pool, &greet("Ada")).await;
     let (sender, mut started) = unbounded_channel();
 
@@ -276,7 +252,7 @@ async fn no_transaction_is_open_while_a_handler_runs() {
             }
         })
         .expect("the first handler of this kind");
-    start(&pool, handlers, settings());
+    start(&database, handlers, settings()).await;
     next(&mut started).await;
 
     let open = sqlx::query_scalar!(
@@ -357,7 +333,7 @@ async fn wait_for_final_failure(pool: &PgPool, kind: &str) -> FailedJob {
 
 #[tokio::test]
 async fn a_job_that_fails_at_first_runs_again_and_succeeds() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create(&pool, &greet("Ada")).await;
     let runs = Arc::new(AtomicUsize::new(0));
     let counter = runs.clone();
@@ -374,7 +350,7 @@ async fn a_job_that_fails_at_first_runs_again_and_succeeds() {
             }
         })
         .expect("the first handler of this kind");
-    start(&pool, handlers, eager());
+    start(&database, handlers, eager()).await;
 
     wait_for_stored_jobs(&pool, 0).await;
     assert_eq!(runs.load(Ordering::SeqCst), 3);
@@ -383,11 +359,11 @@ async fn a_job_that_fails_at_first_runs_again_and_succeeds() {
 #[tokio::test]
 async fn a_job_finally_fails_after_its_last_attempt() {
     let (logs, _guard) = Logs::capture();
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create_fragile(&pool).await;
     let (mut handlers, mut names) = reporting();
     let runs = failing::<Fragile>(&mut handlers);
-    start(&pool, handlers, eager());
+    start(&database, handlers, eager()).await;
 
     let failed = wait_for_final_failure(&pool, "fragile").await;
 
@@ -413,11 +389,11 @@ async fn a_job_finally_fails_after_its_last_attempt() {
 
 #[tokio::test]
 async fn a_job_has_10_attempts_by_default() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create(&pool, &greet("Ada")).await;
     let mut handlers = Handlers::new();
     let runs = failing::<Greet>(&mut handlers);
-    start(&pool, handlers, eager());
+    start(&database, handlers, eager()).await;
 
     wait_for_final_failure(&pool, "greet").await;
 
@@ -455,7 +431,7 @@ async fn a_panic_and_an_unreadable_payload_are_failed_attempts() {
         const KIND: &'static str = Outdated::KIND;
     }
 
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create_fragile(&pool).await;
     let mut transaction = pool.begin().await.expect("a transaction");
     jobs::create(&mut transaction, &Outdated { size: 1 })
@@ -474,7 +450,7 @@ async fn a_panic_and_an_unreadable_payload_are_failed_attempts() {
     handlers
         .register(|job: Current| async move { Err(format!("read {}", job.length).into()) })
         .expect("the first handler of this kind");
-    start(&pool, handlers, eager());
+    start(&database, handlers, eager()).await;
 
     for kind in ["fragile", "hasty"] {
         let panicked = wait_for_final_failure(&pool, kind).await;
@@ -498,7 +474,7 @@ async fn the_delay_doubles_up_to_one_hour() {
         const MAX_ATTEMPTS: u16 = 12;
     }
 
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     let mut transaction = pool.begin().await.expect("a transaction");
     jobs::create(&mut transaction, &Stubborn)
         .await
@@ -507,7 +483,7 @@ async fn the_delay_doubles_up_to_one_hour() {
     let mut handlers = Handlers::new();
     failing::<Stubborn>(&mut handlers);
     // The default delays.
-    start(&pool, handlers, settings());
+    start(&database, handlers, settings()).await;
 
     for (attempts, expected) in (1..).zip([10, 20, 40, 80, 160, 320, 640, 1280, 2560, 3600, 3600]) {
         let delay = timeout(TIMEOUT, async {
@@ -567,7 +543,7 @@ fn endless<J: Job>(handlers: &mut Handlers) -> UnboundedReceiver<String> {
 
 #[tokio::test]
 async fn a_job_longer_than_its_reservation_runs_once() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create(&pool, &greet("Ada")).await;
     let runs = Arc::new(AtomicUsize::new(0));
 
@@ -583,7 +559,7 @@ async fn a_job_longer_than_its_reservation_runs_once() {
                 }
             })
             .expect("the first handler of this kind");
-        start(&pool, handlers, short_lived());
+        start(&database, handlers, short_lived()).await;
     }
 
     wait_for_stored_jobs(&pool, 0).await;
@@ -592,15 +568,15 @@ async fn a_job_longer_than_its_reservation_runs_once() {
 
 #[tokio::test]
 async fn another_worker_takes_over_the_job_of_an_aborted_one() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create(&pool, &greet("Ada")).await;
     let mut handlers = Handlers::new();
     let mut started = endless::<Greet>(&mut handlers);
-    let first = start(&pool, handlers, short_lived());
+    let first = start(&database, handlers, short_lived()).await;
     next(&mut started).await;
 
     let (handlers, mut names) = reporting();
-    start(&pool, handlers, short_lived());
+    start(&database, handlers, short_lived()).await;
     first.abort();
     let aborted = Instant::now();
 
@@ -629,17 +605,17 @@ async fn create_deadly(pool: &PgPool) {
 #[tokio::test]
 async fn a_job_whose_last_worker_died_finally_fails() {
     let (logs, _guard) = Logs::capture();
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     create_deadly(&pool).await;
     let mut handlers = Handlers::new();
     let mut started = endless::<Deadly>(&mut handlers);
-    let first = start(&pool, handlers, short_lived());
+    let first = start(&database, handlers, short_lived()).await;
     next(&mut started).await;
     first.abort();
 
     let mut handlers = Handlers::new();
     let runs = failing::<Deadly>(&mut handlers);
-    start(&pool, handlers, short_lived());
+    start(&database, handlers, short_lived()).await;
 
     let failed = wait_for_final_failure(&pool, "deadly").await;
     assert_eq!(failed.attempts, 1);
@@ -671,7 +647,7 @@ async fn a_worker_without_a_valid_reservation_cannot_change_the_job() {
         ),
     ] {
         let (logs, _guard) = Logs::capture();
-        let (_database, pool) = database().await;
+        let (database, pool) = database().await;
         create(&pool, &greet("Ada")).await;
         let (sender, mut started) = unbounded_channel();
         let lost = Arc::new(Notify::new());
@@ -705,7 +681,7 @@ async fn a_worker_without_a_valid_reservation_cannot_change_the_job() {
             },
             ..eager()
         };
-        start(&pool, handlers, settings);
+        start(&database, handlers, settings).await;
         next(&mut started).await;
 
         // Stands in for a successor that took the job over.
@@ -731,84 +707,13 @@ async fn a_worker_without_a_valid_reservation_cannot_change_the_job() {
     }
 }
 
-/// Stands between a worker and PostgreSQL, so that a test can interrupt only its own connections.
-struct Proxy {
-    address: SocketAddr,
-    target: String,
-    silent: watch::Sender<bool>,
-    connections: JoinHandle<()>,
-}
-
-impl Proxy {
-    /// Passes connections on to the PostgreSQL that `pool` uses.
-    async fn start(pool: &PgPool) -> Self {
-        let options = pool.connect_options();
-        let target = format!("{}:{}", options.get_host(), options.get_port());
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free port");
-        let address = listener.local_addr().expect("the address");
-        let silent = watch::Sender::new(false);
-        let connections = tokio::spawn(forward(listener, target.clone(), silent.subscribe()));
-        Self {
-            address,
-            target,
-            silent,
-            connections,
-        }
-    }
-
-    /// A pool with a single connection, so that a connection lost for good is noticed.
-    fn pool(&self, database: &TestDatabase) -> PgPool {
-        let port = self.address.port();
-        PgPoolOptions::new()
-            .max_connections(1)
-            // Lets the queries of the worker meet the interruption instead of the pool's own test.
-            .test_before_acquire(false)
-            // The last parameters in an address win.
-            .connect_lazy(&format!("{}&host=127.0.0.1&port={port}", database.url()))
-            .expect("a pool")
-    }
-
-    /// Ends all connections and refuses new ones.
-    async fn refuse(&mut self) {
-        self.connections.abort();
-        let _ = (&mut self.connections).await;
-    }
-
-    async fn accept_again(&mut self) {
-        let listener = TcpListener::bind(self.address)
-            .await
-            .expect("the same port");
-        let silent = self.silent.subscribe();
-        self.connections = tokio::spawn(forward(listener, self.target.clone(), silent));
-    }
-}
-
-/// While `silent` is set, connections stay open but pass nothing on, and never recover.
-async fn forward(listener: TcpListener, target: String, silent: watch::Receiver<bool>) {
-    let mut connections = JoinSet::new();
-    while let Ok((mut client, _)) = listener.accept().await {
-        let target = target.clone();
-        let mut silent = silent.clone();
-        connections.spawn(async move {
-            let mut server = TcpStream::connect(target).await.expect("PostgreSQL");
-            let interrupted = async {
-                let _ = silent.wait_for(|&silent| silent).await;
-            };
-            tokio::select! {
-                _ = copy_bidirectional(&mut client, &mut server) => {}
-                () = interrupted => std::future::pending().await,
-            }
-        });
-    }
-}
-
 #[tokio::test]
 async fn the_worker_resumes_after_the_database_refused_connections() {
     let (logs, _guard) = Logs::capture();
     let (database, pool) = database().await;
-    let mut proxy = Proxy::start(&pool).await;
+    let mut proxy = Proxy::start(&database).await;
     let (handlers, mut names) = reporting();
-    start(&proxy.pool(&database), handlers, impatient());
+    start_behind(&proxy, handlers, settings()).await;
     create(&pool, &greet("before")).await;
     assert_eq!(next(&mut names).await, "before");
 
@@ -824,15 +729,15 @@ async fn the_worker_resumes_after_the_database_refused_connections() {
 async fn the_worker_resumes_after_its_connection_went_silent() {
     let (logs, _guard) = Logs::capture();
     let (database, pool) = database().await;
-    let proxy = Proxy::start(&pool).await;
+    let proxy = Proxy::start(&database).await;
     let (handlers, mut names) = reporting();
-    start(&proxy.pool(&database), handlers, impatient());
+    start_behind(&proxy, handlers, settings()).await;
     create(&pool, &greet("before")).await;
     assert_eq!(next(&mut names).await, "before");
 
-    proxy.silent.send_replace(true);
+    proxy.silence();
     logs.wait_for("cannot look for due jobs").await;
-    proxy.silent.send_replace(false);
+    proxy.end_silence();
     create(&pool, &greet("after")).await;
 
     assert_eq!(next(&mut names).await, "after");
@@ -864,7 +769,7 @@ async fn a_running_job_survives_an_outage_longer_than_its_reservation() {
         let (logs, _guard) = Logs::capture();
         let (database, pool) = database().await;
         create_deadly(&pool).await;
-        let mut proxy = Proxy::start(&pool).await;
+        let mut proxy = Proxy::start(&database).await;
         let finish = Arc::new(Notify::new());
         let finished = finish.clone();
         let (sender, mut started) = unbounded_channel();
@@ -879,11 +784,7 @@ async fn a_running_job_survives_an_outage_longer_than_its_reservation() {
                 }
             })
             .expect("the first handler of this kind");
-        let settings = WorkerSettings {
-            database_timeout: Duration::from_millis(300),
-            ..short_lived()
-        };
-        start(&proxy.pool(&database), handlers, settings);
+        start_behind(&proxy, handlers, short_lived()).await;
         next(&mut started).await;
 
         proxy.refuse().await;
@@ -949,7 +850,7 @@ async fn wait_for_kinds(pool: &PgPool, jobs: &[&str], events: &[&str]) {
 
 #[tokio::test]
 async fn old_failed_jobs_and_events_are_deleted_at_the_start_and_regularly() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     store_old(&pool, "expired", 31).await;
     store_old(&pool, "recent", 29).await;
     // Waits for a handler, for longer than failed jobs are kept.
@@ -961,7 +862,7 @@ async fn old_failed_jobs_and_events_are_deleted_at_the_start_and_regularly() {
     transaction.commit().await.expect("a commit");
 
     // The default interval is an hour, so only the clean-up at the start can be seen here.
-    let first = start(&pool, Handlers::new(), settings());
+    let first = start(&database, Handlers::new(), settings()).await;
     wait_for_kinds(&pool, &["greet", "recent"], &["recent"]).await;
     first.abort();
 
@@ -969,7 +870,7 @@ async fn old_failed_jobs_and_events_are_deleted_at_the_start_and_regularly() {
         clean_up_interval: Duration::from_millis(50),
         ..settings()
     };
-    start(&pool, Handlers::new(), settings);
+    start(&database, Handlers::new(), settings).await;
     for _ in 0..2 {
         store_old(&pool, "expired", 31).await;
         wait_for_kinds(&pool, &["greet", "recent"], &["recent"]).await;
@@ -979,7 +880,7 @@ async fn old_failed_jobs_and_events_are_deleted_at_the_start_and_regularly() {
 #[tokio::test]
 async fn several_workers_clean_up_at_the_same_time() {
     let (logs, _guard) = Logs::capture();
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     // More than one worker deletes at once.
     sqlx::query!(
         "WITH old AS (
@@ -995,7 +896,7 @@ async fn several_workers_clean_up_at_the_same_time() {
 
     // The default interval is an hour, so the first clean-up has to delete every batch.
     for _ in 0..3 {
-        start(&pool, Handlers::new(), settings());
+        start(&database, Handlers::new(), settings()).await;
     }
 
     wait_for_kinds(&pool, &[], &[]).await;
@@ -1005,7 +906,7 @@ async fn several_workers_clean_up_at_the_same_time() {
 #[tokio::test]
 async fn the_worker_survives_a_failed_clean_up() {
     let (logs, _guard) = Logs::capture();
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     store_old(&pool, "expired", 31).await;
     sqlx::query!("ALTER TABLE events RENAME TO hidden")
         .execute(&pool)
@@ -1016,7 +917,7 @@ async fn the_worker_survives_a_failed_clean_up() {
         clean_up_interval: Duration::from_millis(50),
         ..settings()
     };
-    start(&pool, handlers, settings);
+    start(&database, handlers, settings).await;
 
     logs.wait_for("cannot delete old events").await;
     create(&pool, &greet("Ada")).await;

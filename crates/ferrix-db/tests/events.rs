@@ -37,7 +37,7 @@ impl Event for Felled {
 
 async fn database() -> (TestDatabase, PgPool) {
     let database = TestDatabase::migrated().await.expect("a test database");
-    let pool = ferrix_db::connect(database.url()).await.expect("a pool");
+    let pool = PgPool::connect(database.url()).await.expect("a pool");
     (database, pool)
 }
 
@@ -49,14 +49,17 @@ async fn store<E: Event>(pool: &PgPool, subscribers: &Subscribers, event: &E) {
     transaction.commit().await.expect("a commit");
 }
 
-fn start(pool: &PgPool, handlers: Handlers) {
+async fn start(database: &TestDatabase, handlers: Handlers) {
+    let database = ferrix_db::connect(database.url())
+        .await
+        .expect("a connection");
     let settings = WorkerSettings {
         poll_interval: Duration::from_millis(10),
         retry_delay: Duration::from_millis(1),
         max_retry_delay: Duration::from_millis(10),
         ..WorkerSettings::default()
     };
-    tokio::spawn(Worker::new(pool.clone(), handlers, settings).run());
+    tokio::spawn(Worker::new(database, handlers, settings).run());
 }
 
 /// The name of a subscriber and the tree in the event it received.
@@ -136,7 +139,7 @@ async fn stored_events(pool: &PgPool) -> i64 {
 
 #[tokio::test]
 async fn an_event_and_its_jobs_exist_exactly_when_the_transaction_is_committed() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     let mut reporting = Reporting::new();
     reporting.on_planted("gardener");
     reporting.on_planted("surveyor");
@@ -157,7 +160,7 @@ async fn an_event_and_its_jobs_exist_exactly_when_the_transaction_is_committed()
     assert_eq!(stored_events(&pool).await, 1);
     assert_eq!(stored_jobs(&pool).await, 2);
 
-    start(&pool, reporting.handlers);
+    start(&database, reporting.handlers).await;
     assert_eq!(
         all_deliveries(&pool, &mut reporting.deliveries).await,
         [("gardener", 2), ("surveyor", 2)]
@@ -166,14 +169,14 @@ async fn an_event_and_its_jobs_exist_exactly_when_the_transaction_is_committed()
 
 #[tokio::test]
 async fn a_subscriber_receives_only_its_kind_of_event() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     let mut reporting = Reporting::new();
     reporting.on_planted("gardener");
     reporting.subscribe("carpenter", |event: Felled| event.tree);
 
     store(&pool, &reporting.subscribers, &Planted { tree: 1 }).await;
     store(&pool, &reporting.subscribers, &Felled { tree: 2 }).await;
-    start(&pool, reporting.handlers);
+    start(&database, reporting.handlers).await;
 
     assert_eq!(
         all_deliveries(&pool, &mut reporting.deliveries).await,
@@ -203,7 +206,7 @@ async fn an_event_without_subscribers_is_stored() {
 
 #[tokio::test]
 async fn deleting_an_event_does_not_affect_its_jobs() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     let mut reporting = Reporting::new();
     reporting.on_planted("gardener");
     reporting.on_planted("surveyor");
@@ -213,7 +216,7 @@ async fn deleting_an_event_does_not_affect_its_jobs() {
         .execute(&pool)
         .await
         .expect("the event should be deletable");
-    start(&pool, reporting.handlers);
+    start(&database, reporting.handlers).await;
 
     assert_eq!(
         all_deliveries(&pool, &mut reporting.deliveries).await,
@@ -223,7 +226,7 @@ async fn deleting_an_event_does_not_affect_its_jobs() {
 
 #[tokio::test]
 async fn a_failing_subscriber_is_retried_without_affecting_another() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     let mut reporting = Reporting::new();
     // Fails until the other subscriber has received the event, so holding that one up would be
     // noticed.
@@ -259,7 +262,7 @@ async fn a_failing_subscriber_is_retried_without_affecting_another() {
         .expect("a new name");
 
     store(&pool, &reporting.subscribers, &Planted { tree: 1 }).await;
-    start(&pool, reporting.handlers);
+    start(&database, reporting.handlers).await;
 
     assert_eq!(
         all_deliveries(&pool, &mut reporting.deliveries).await,
@@ -270,7 +273,7 @@ async fn a_failing_subscriber_is_retried_without_affecting_another() {
 
 #[tokio::test]
 async fn a_subscriber_finally_fails_after_10_attempts() {
-    let (_database, pool) = database().await;
+    let (database, pool) = database().await;
     let mut handlers = Handlers::new();
     let mut subscribers = Subscribers::new();
     subscribers
@@ -280,7 +283,7 @@ async fn a_subscriber_finally_fails_after_10_attempts() {
         .expect("a new name");
 
     store(&pool, &subscribers, &Planted { tree: 1 }).await;
-    start(&pool, handlers);
+    start(&database, handlers).await;
 
     let attempts = timeout(TIMEOUT, async {
         loop {
