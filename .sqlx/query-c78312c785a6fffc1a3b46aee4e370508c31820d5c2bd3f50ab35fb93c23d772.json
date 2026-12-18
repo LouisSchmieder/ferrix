@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs\n         SET reservation_id = NULL,\n             reserved_until = NULL,\n             failed_reservation_id = reservation_id,\n             last_error = $3,\n             run_at = now() + make_interval(\n                 secs => least($4 * power(2::float8, least(attempts - 1, 60)), $5)\n             ),\n             failed_at = CASE WHEN attempts >= max_attempts THEN now() END\n         WHERE id = $1 AND reservation_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "Text",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c78312c785a6fffc1a3b46aee4e370508c31820d5c2bd3f50ab35fb93c23d772"
+}
