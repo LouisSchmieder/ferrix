@@ -26,7 +26,7 @@ It downloads the matching `wasm-bindgen` and `wasm-opt` by itself. A release bui
 cargo leptos build --release --precompress
 ```
 
-Plain `cargo build --release` embeds the assets of the last such build and fails if there are none.
+Always use this command for a release. Plain `cargo build --release` fails if there are no assets, but otherwise embeds those of the last build without noticing that they are out of date. Islands that changed since then do not work.
 
 ## Run
 

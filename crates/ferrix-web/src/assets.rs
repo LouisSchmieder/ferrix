@@ -15,6 +15,8 @@ pub(crate) const URL_DIRECTORY: &str = "-/assets";
 #[cfg(embedded_assets)]
 mod release {
     use axum::Router;
+    // Only the assets on disk need it, and Cargo reports unused dependencies.
+    use tower_http as _;
 
     use super::embedded::{self, Asset};
 
@@ -42,7 +44,7 @@ mod on_disk {
             // The names stay the same when the content changes.
             .layer(SetResponseHeaderLayer::overriding(
                 header::CACHE_CONTROL,
-                HeaderValue::from_static("no-cache"),
+                const { HeaderValue::from_static("no-cache") },
             ))
     }
 }

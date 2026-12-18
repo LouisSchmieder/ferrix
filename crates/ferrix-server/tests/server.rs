@@ -347,9 +347,19 @@ fn the_start_page_shows_the_product_name_and_loads_an_island() {
     );
     let page = response.text().expect("a page");
     assert!(page.contains("<h1>Ferrix</h1>"), "{page}");
+    assert!(page.contains("<title>Ferrix</title>"), "{page}");
     assert!(page.contains("<leptos-island"), "{page}");
+    // The script that starts the islands, which Leptos only sends if asked to.
+    assert!(page.contains("hydrateIslands"), "{page}");
     let assets = asset_paths(&page);
-    for extension in [".js", ".wasm", ".css"] {
+    for extension in ["js", "wasm", "css"] {
+        // The names that cargo-leptos gives the files; release builds add a hash.
+        #[cfg(debug_assertions)]
+        assert!(
+            assets.contains(&format!("/-/assets/ferrix.{extension}")),
+            "{page}"
+        );
+        #[cfg(not(debug_assertions))]
         assert!(
             assets.iter().any(|path| path.ends_with(extension)),
             "{page}"
@@ -380,7 +390,14 @@ fn a_release_build_serves_every_asset_of_the_start_page_compressed() {
     assert!(!assets.is_empty());
 
     for path in assets {
-        for encoding in ["br", "gzip"] {
+        let (_, extension) = path.rsplit_once('.').expect("an extension");
+        let content_type = match extension {
+            "css" => "text/css; charset=utf-8",
+            "js" => "text/javascript; charset=utf-8",
+            "wasm" => "application/wasm",
+            _ => panic!("unexpected asset {path}"),
+        };
+        for (encoding, suffix) in [("br", ".br"), ("gzip", ".gz"), ("identity", "")] {
             let response = reqwest::blocking::Client::new()
                 .get(format!("http://{}{path}", server.address))
                 .header("accept-encoding", encoding)
@@ -388,18 +405,25 @@ fn a_release_build_serves_every_asset_of_the_start_page_compressed() {
                 .expect("the server should answer");
 
             assert_eq!(response.status(), 200, "{path}");
-            assert_eq!(response.headers()["content-encoding"], encoding, "{path}");
+            let headers = response.headers();
+            let sent = headers
+                .get("content-encoding")
+                .map_or("identity", |value| value.to_str().expect("text"));
+            assert_eq!(sent, encoding, "{path}");
+            assert_eq!(headers["content-type"], content_type);
             assert_eq!(
-                response.headers()["cache-control"],
+                headers["cache-control"],
                 "public, max-age=31536000, immutable"
             );
+            let built = std::fs::read(format!(
+                "{}/../../target/site/pkg/ferrix.{extension}{suffix}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the built asset");
+            assert!(
+                response.bytes().expect("an asset") == built,
+                "{path} as {encoding}"
+            );
         }
-        let uncompressed = server.get(&path).bytes().expect("an asset");
-        assert!(!uncompressed.is_empty(), "{path}");
-        assert_eq!(
-            uncompressed.starts_with(b"\0asm"),
-            path.ends_with(".wasm"),
-            "{path}"
-        );
     }
 }
