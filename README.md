@@ -82,6 +82,8 @@ unset DATABASE_URL
 
 `ferrix_sqlx` is a database for this purpose only and is created anew each time. While `DATABASE_URL` is set, builds check the queries against that database instead of the metadata.
 
+CI rejects metadata that does not match the queries and migrations. To check it without changing it, run the `prepare` command with `--check` before the `--`. It only warns about files that no query uses, while CI rejects them too.
+
 ## Documentation
 
 - [Vision](docs/vision.md): why Ferrix exists, who it is for and what v1 contains

@@ -20,7 +20,7 @@ When `Cargo.lock` changes, also run `cargo deny --locked check`.
 
 To run the server against that database, set `FERRIX_DATABASE_URL=postgres://ferrix:ferrix@127.0.0.1:5432/ferrix`. The tests do not use this variable.
 
-After changing an SQL query, also in a test, or a migration, update the sqlx metadata as described under "Database queries" in `README.md` and commit `.sqlx`.
+After changing an SQL query, also in a test, or a migration, update the sqlx metadata as described under "Database queries" in `README.md` and commit `.sqlx`. To only check it, set `DATABASE_URL` and reset the database as described there, then run `cargo sqlx prepare --workspace --check -- --all-targets`. CI also fails if that warns about unused queries.
 
 ## Read first
 

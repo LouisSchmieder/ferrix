@@ -1,0 +1,18 @@
+name: Install sqlx-cli
+description: Installs a pinned sqlx-cli after comparing its version with sqlx in Cargo.lock
+
+# sqlx publishes no binaries, so this compiles the tool. Cargo verifies the checksums from the registry.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 0.9.1
+      run: |
+        package="$(cargo pkgid sqlx)"
+        library="${package##*@}"
+        if [[ "${library}" != "${VERSION}" ]]; then
+          echo "::error::sqlx-cli is pinned to ${VERSION}, but Cargo.lock contains sqlx ${library}. Change VERSION in .github/actions/install-sqlx-cli/action.yml and the version in README.md."
+          exit 1
+        fi
+        cargo install "sqlx-cli@${VERSION}" --locked --no-default-features --features postgres,rustls
