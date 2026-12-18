@@ -91,7 +91,7 @@ async fn next(names: &mut UnboundedReceiver<String>) -> String {
 }
 
 async fn stored_jobs(pool: &PgPool) -> i64 {
-    sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM jobs"#)
+    sqlx::query_scalar!(r#"SELECT count(id) AS "count!" FROM jobs"#)
         .fetch_one(pool)
         .await
         .expect("the jobs should be readable")
