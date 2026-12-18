@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,14 +14,18 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use sqlx::types::{Json, Uuid};
-use sqlx::{PgPool, PgTransaction};
+use sqlx::{PgConnection, PgPool, PgTransaction};
 use time::OffsetDateTime;
 use tokio::task::JoinSet;
+use tokio::time::{Instant, timeout_at};
 use tracing::{error, warn};
 
 const MAX_ATTEMPTS: i32 = 10;
 
 /// A kind of job. The value is the payload and is stored as JSON.
+///
+/// The payload contains IDs rather than copies of data, and never secrets: error messages may quote
+/// it. Its texts must not contain the character NUL, which PostgreSQL cannot store.
 pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
     /// The stable name of this kind. Waiting jobs are found by it, also after an update of Ferrix.
     const KIND: &'static str;
@@ -111,6 +116,8 @@ pub struct WorkerSettings {
     pub concurrency: u32,
     /// How long a job stays reserved.
     pub reservation: Duration,
+    /// How long the worker waits for an answer of the database before it tries again.
+    pub database_timeout: Duration,
 }
 
 impl Default for WorkerSettings {
@@ -119,6 +126,7 @@ impl Default for WorkerSettings {
             poll_interval: Duration::from_secs(1),
             concurrency: 4,
             reservation: Duration::from_secs(60),
+            database_timeout: Duration::from_secs(5),
         }
     }
 }
@@ -167,7 +175,12 @@ impl Worker {
                     Ok(jobs) => {
                         for job in jobs {
                             if let Some(handler) = self.handlers.get(job.kind.as_str()) {
-                                running.spawn(attempt(self.pool.clone(), handler.clone(), job));
+                                running.spawn(attempt(
+                                    self.pool.clone(),
+                                    handler.clone(),
+                                    job,
+                                    self.settings.database_timeout,
+                                ));
                             }
                         }
                     }
@@ -189,13 +202,20 @@ impl Worker {
     }
 
     async fn warn_about_unknown_kinds(&self) -> Result<(), sqlx::Error> {
-        let unknown = sqlx::query!(
-            r#"SELECT kind, count(*) AS "count!" FROM jobs
+        let unknown = limited(
+            &self.pool,
+            self.settings.database_timeout,
+            async |connection| {
+                sqlx::query!(
+                    r#"SELECT kind, count(*) AS "count!" FROM jobs
                WHERE failed_at IS NULL AND kind <> ALL($1)
                GROUP BY kind"#,
-            &self.kinds,
+                    &self.kinds,
+                )
+                .fetch_all(connection)
+                .await
+            },
         )
-        .fetch_all(&self.pool)
         .await?;
         for jobs in unknown {
             warn!(
@@ -210,9 +230,13 @@ impl Worker {
     /// Reserves up to `limit` due jobs. The single statement is its own short transaction, so none
     /// is open while a handler runs.
     async fn reserve(&self, limit: usize) -> Result<Vec<ReservedJob>, sqlx::Error> {
-        sqlx::query_as!(
-            ReservedJob,
-            r#"WITH due AS MATERIALIZED (
+        limited(
+            &self.pool,
+            self.settings.database_timeout,
+            async |connection| {
+                sqlx::query_as!(
+                    ReservedJob,
+                    r#"WITH due AS MATERIALIZED (
                    SELECT id FROM jobs
                    WHERE failed_at IS NULL
                      AND reservation_id IS NULL
@@ -229,16 +253,19 @@ impl Worker {
                FROM due
                WHERE jobs.id = due.id
                RETURNING jobs.id, kind, payload, reservation_id AS "reservation_id!""#,
-            &self.kinds,
-            i64::try_from(limit).unwrap_or(i64::MAX),
-            self.settings.reservation.as_secs_f64(),
+                    &self.kinds,
+                    i64::try_from(limit).unwrap_or(i64::MAX),
+                    self.settings.reservation.as_secs_f64(),
+                )
+                .fetch_all(connection)
+                .await
+            },
         )
-        .fetch_all(&self.pool)
         .await
     }
 }
 
-async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob) {
+async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, database_timeout: Duration) {
     let ReservedJob {
         id,
         kind,
@@ -249,18 +276,58 @@ async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob) {
         error!(id, kind, %error, "a job failed");
         return;
     }
-    if let Err(error) = complete(&pool, id, reservation_id).await {
+    let completed = limited(&pool, database_timeout, async |connection| {
+        complete(connection, id, reservation_id).await
+    })
+    .await;
+    if let Err(error) = completed {
         error!(id, kind, %error, "cannot delete a completed job");
     }
 }
 
-async fn complete(pool: &PgPool, id: i64, reservation_id: Uuid) -> Result<(), sqlx::Error> {
+async fn complete(
+    connection: &mut PgConnection,
+    id: i64,
+    reservation_id: Uuid,
+) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "DELETE FROM jobs WHERE id = $1 AND reservation_id = $2",
         id,
         reservation_id,
     )
-    .execute(pool)
+    .execute(connection)
     .await?;
     Ok(())
+}
+
+/// Runs `query` and gives up after `limit`. Without it, a connection that has silently died would
+/// block the worker for as long as the operating system waits for an answer.
+async fn limited<T>(
+    pool: &PgPool,
+    limit: Duration,
+    query: impl AsyncFnOnce(&mut PgConnection) -> Result<T, sqlx::Error>,
+) -> Result<T, sqlx::Error> {
+    let no_answer = |_| {
+        sqlx::Error::Io(io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!("no answer within {limit:?}"),
+        ))
+    };
+    let deadline = Instant::now() + limit;
+    let mut connection = timeout_at(deadline, pool.acquire())
+        .await
+        .map_err(no_answer)??;
+    match timeout_at(deadline, query(&mut connection)).await {
+        Ok(result) => {
+            // Dropping the connection would return it as well, but the pool tests it first and
+            // has no limit for that. If the limit expires here, the connection is closed.
+            let _ = timeout_at(deadline, connection.return_to_pool()).await;
+            result
+        }
+        Err(elapsed) => {
+            // Closes the connection and frees its place in the pool.
+            drop(connection.detach());
+            Err(no_answer(elapsed))
+        }
+    }
 }

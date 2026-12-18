@@ -25,7 +25,7 @@ url = "2.5.9"
 # Enables the test helper for this crate's own tests.
 ferrix-db = { path = ".", features = ["test-database"] }
 serde = { version = "1.0.230", features = ["derive"] }
-tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "test-util"] }
+tokio = { version = "1.54.2", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { version = "0.3.24", features = ["json"] }
 
 [lints]

@@ -3,6 +3,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use std::io::{self, Write};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -10,11 +11,14 @@ use std::time::Duration;
 use ferrix_db::jobs::{self, Handlers, Job, Worker, WorkerSettings};
 use ferrix_db::test_database::TestDatabase;
 use serde::{Deserialize, Serialize};
-use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 use time::OffsetDateTime;
-use tokio::sync::Barrier;
+use tokio::io::copy_bidirectional;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use tokio::task::JoinHandle;
+use tokio::sync::{Barrier, watch};
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{sleep, timeout};
 use tracing::subscriber::DefaultGuard;
 
@@ -51,6 +55,14 @@ fn settings() -> WorkerSettings {
     WorkerSettings {
         poll_interval: Duration::from_millis(10),
         ..WorkerSettings::default()
+    }
+}
+
+/// Gives up on the database quickly.
+fn impatient() -> WorkerSettings {
+    WorkerSettings {
+        database_timeout: Duration::from_millis(300),
+        ..settings()
     }
 }
 
@@ -204,6 +216,8 @@ async fn jobs_run_at_once_up_to_the_limit() {
             async move {
                 most.fetch_max(running.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
                 barrier.wait().await;
+                // The worker looks for more jobs several times in the meantime.
+                sleep(10 * settings().poll_interval).await;
                 running.fetch_sub(1, Ordering::SeqCst);
                 Ok(())
             }
@@ -290,44 +304,108 @@ async fn a_failed_job_is_logged_and_stays() {
     assert_eq!(stored_jobs(&pool).await, 1);
 }
 
+/// Stands between a worker and PostgreSQL, so that a test can interrupt only its own connections.
+struct Proxy {
+    address: SocketAddr,
+    target: String,
+    silent: watch::Sender<bool>,
+    connections: JoinHandle<()>,
+}
+
+impl Proxy {
+    /// Passes connections on to the PostgreSQL that `pool` uses.
+    async fn start(pool: &PgPool) -> Self {
+        let options = pool.connect_options();
+        let target = format!("{}:{}", options.get_host(), options.get_port());
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+        let address = listener.local_addr().expect("the address");
+        let silent = watch::Sender::new(false);
+        let connections = tokio::spawn(forward(listener, target.clone(), silent.subscribe()));
+        Self {
+            address,
+            target,
+            silent,
+            connections,
+        }
+    }
+
+    /// A pool with a single connection, so that a connection lost for good is noticed.
+    fn pool(&self, database: &TestDatabase) -> PgPool {
+        let port = self.address.port();
+        PgPoolOptions::new()
+            .max_connections(1)
+            // Lets the queries of the worker meet the interruption instead of the pool's own test.
+            .test_before_acquire(false)
+            // The last parameters in an address win.
+            .connect_lazy(&format!("{}&host=127.0.0.1&port={port}", database.url()))
+            .expect("a pool")
+    }
+
+    /// Ends all connections and refuses new ones.
+    async fn refuse(&mut self) {
+        self.connections.abort();
+        let _ = (&mut self.connections).await;
+    }
+
+    async fn accept_again(&mut self) {
+        let listener = TcpListener::bind(self.address)
+            .await
+            .expect("the same port");
+        let silent = self.silent.subscribe();
+        self.connections = tokio::spawn(forward(listener, self.target.clone(), silent));
+    }
+}
+
+/// While `silent` is set, connections stay open but pass nothing on, and never recover.
+async fn forward(listener: TcpListener, target: String, silent: watch::Receiver<bool>) {
+    let mut connections = JoinSet::new();
+    while let Ok((mut client, _)) = listener.accept().await {
+        let target = target.clone();
+        let mut silent = silent.clone();
+        connections.spawn(async move {
+            let mut server = TcpStream::connect(target).await.expect("PostgreSQL");
+            let interrupted = async {
+                let _ = silent.wait_for(|&silent| silent).await;
+            };
+            tokio::select! {
+                _ = copy_bidirectional(&mut client, &mut server) => {}
+                () = interrupted => std::future::pending().await,
+            }
+        });
+    }
+}
+
 #[tokio::test]
-async fn the_worker_resumes_after_a_database_outage() {
+async fn the_worker_resumes_after_the_database_refused_connections() {
     let (logs, _guard) = Logs::capture();
     let (database, pool) = database().await;
+    let mut proxy = Proxy::start(&pool).await;
     let (handlers, mut names) = reporting();
-    start(&pool, handlers, settings());
+    start(&proxy.pool(&database), handlers, impatient());
     create(&pool, &greet("before")).await;
     assert_eq!(next(&mut names).await, "before");
 
-    // Only this database fails, because other tests use the same PostgreSQL. A database cannot lock
-    // itself, so the statements come from another one; the last `dbname` in an address wins.
-    let mut server = PgConnection::connect(&format!("{}&dbname=postgres", database.url()))
-        .await
-        .expect("a connection");
-    let name = pool
-        .connect_options()
-        .get_database()
-        .expect("the name of the database")
-        .to_owned();
-    let allow_connections =
-        |allowed: bool| AssertSqlSafe(format!("ALTER DATABASE {name} ALLOW_CONNECTIONS {allowed}"));
-    sqlx::raw_sql(allow_connections(false))
-        .execute(&mut server)
-        .await
-        .expect("the database should refuse connections");
-    sqlx::query!(
-        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1",
-        name
-    )
-    .fetch_all(&mut server)
-    .await
-    .expect("the connections should end");
+    proxy.refuse().await;
     logs.wait_for("cannot look for due jobs").await;
+    proxy.accept_again().await;
+    create(&pool, &greet("after")).await;
 
-    sqlx::raw_sql(allow_connections(true))
-        .execute(&mut server)
-        .await
-        .expect("the database should accept connections");
+    assert_eq!(next(&mut names).await, "after");
+}
+
+#[tokio::test]
+async fn the_worker_resumes_after_its_connection_went_silent() {
+    let (logs, _guard) = Logs::capture();
+    let (database, pool) = database().await;
+    let proxy = Proxy::start(&pool).await;
+    let (handlers, mut names) = reporting();
+    start(&proxy.pool(&database), handlers, impatient());
+    create(&pool, &greet("before")).await;
+    assert_eq!(next(&mut names).await, "before");
+
+    proxy.silent.send_replace(true);
+    logs.wait_for("cannot look for due jobs").await;
+    proxy.silent.send_replace(false);
     create(&pool, &greet("after")).await;
 
     assert_eq!(next(&mut names).await, "after");
