@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
+use ferrix_db::jobs::{Handlers, Worker, WorkerSettings};
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
@@ -64,6 +65,9 @@ async fn run() -> Result<(), ServerError> {
     let database = ferrix_db::connect(&database_url).await?;
     ferrix_db::migrate(&database).await?;
 
+    let worker = Worker::new(database, handlers(), WorkerSettings::default());
+    tokio::spawn(worker.run());
+
     let listener = match TcpListener::bind(&address).await {
         Ok(listener) => listener,
         Err(source) => return Err(ServerError::Listen { address, source }),
@@ -74,6 +78,11 @@ async fn run() -> Result<(), ServerError> {
     axum::serve(listener, router())
         .await
         .map_err(ServerError::Serve)
+}
+
+/// The handlers of all kinds of job. The epics that need background work add theirs here.
+fn handlers() -> Handlers {
+    Handlers::new()
 }
 
 fn setting(variable: &'static str) -> Result<Option<String>, ServerError> {

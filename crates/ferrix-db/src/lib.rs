@@ -1,4 +1,4 @@
-//! Access to PostgreSQL: connections and migrations.
+//! Access to PostgreSQL: connections, migrations and background jobs.
 
 use std::str::FromStr;
 use std::time::Duration;
@@ -8,6 +8,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Connection, PgConnection, PgPool};
 use url::Url;
 
+pub mod jobs;
 #[cfg(feature = "test-database")]
 pub mod test_database;
 
@@ -102,9 +103,10 @@ fn parse(url: &str) -> Result<PgConnectOptions, Error> {
 
 async fn server_version(options: &PgConnectOptions) -> Result<i32, sqlx::Error> {
     let mut connection = PgConnection::connect_with(options).await?;
-    let version = sqlx::query_scalar("SELECT current_setting('server_version_num')::int")
-        .fetch_one(&mut connection)
-        .await?;
+    let version =
+        sqlx::query_scalar!(r#"SELECT current_setting('server_version_num')::int AS "version!""#)
+            .fetch_one(&mut connection)
+            .await?;
     connection.close().await?;
     Ok(version)
 }

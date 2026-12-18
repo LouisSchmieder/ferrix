@@ -58,8 +58,8 @@ impl TestDatabase {
             .await
             .map_err(TestDatabaseError::Unavailable)?;
 
-        let name: String = sqlx::query_scalar(
-            "SELECT 'ferrix_test_' || replace(gen_random_uuid()::text, '-', '')",
+        let name = sqlx::query_scalar!(
+            r#"SELECT 'ferrix_test_' || replace(gen_random_uuid()::text, '-', '') AS "name!""#
         )
         .fetch_one(&mut connection)
         .await?;
