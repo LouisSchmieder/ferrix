@@ -14,6 +14,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+When `Cargo.lock` changes, also run `cargo deny --locked check`.
+
 `cargo test` needs `git` and a running PostgreSQL. If the database is missing, start it; report tests you could not run.
 
 ## Read first
@@ -52,7 +54,9 @@ Every text in the UI goes through a translation key. See "Translations" in `docs
 
 1. Before the first change, create the branch `<type>/<number>-<short-name>` from an up-to-date `main`, such as `feat/30-health-endpoint`.
 2. Test at the seams given by the matching level under "Testing" in `docs/architecture.md`. They count as agreed. Ask only if no level fits.
-3. After the commit, push the branch and open a pull request with `Closes #<number>` in the description.
+3. After the commit, push the branch and open a pull request with `Closes #<number>` in the description. If a "Done when" item can only be checked after the merge, write `Refs #<number>` instead and close the issue once that item is met.
+
+`/implement-spec #<epic>` follows the same steps for each ticket: one branch and one pull request per ticket, without an integration branch. A ticket blocked by another starts from `main` after the maintainer has merged the blocking one.
 
 ## Risk areas
 

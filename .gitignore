@@ -1,6 +1,9 @@
 # Build output
 /target/
 
+# Worktrees of agents
+/.claude/worktrees/
+
 # IDE files
 .idea/
 .vscode/
