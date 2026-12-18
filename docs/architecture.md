@@ -193,7 +193,7 @@ Tests run against real components instead of mocks.
 
 `cargo nextest run` runs everything except the last two and the doc tests, which `cargo test --workspace --doc` runs. It needs `git` and PostgreSQL, the latter started through Docker Compose. A missing database is a failure with instructions, never a skipped test. The target is under two minutes for a full run.
 
-A test that runs for 30 seconds is ended and fails under its name. The limit is in `.config/nextest.toml` and applies everywhere; only doc tests have none.
+A test that runs for 30 seconds is ended and fails under its name. The limit is in `.config/nextest.toml` and applies to every `cargo nextest run`, locally and in CI. Doc tests have none.
 
 ## Continuous integration
 

@@ -119,7 +119,7 @@ if ((${#packages[@]})); then
   run 'clippy' cargo clippy "${packages[@]}" --all-targets -- -D warnings
   # A package without tests is not an error.
   run 'tests' cargo nextest run --no-tests=pass "${packages[@]}"
-  # nextest does not run them. The whole workspace, because Cargo rejects a package without a library.
+  # nextest does not run doc tests. The whole workspace, because Cargo rejects a package without a library.
   run 'doc tests' cargo test --workspace --doc
   if [[ " ${packages[*]} " =~ \ (--workspace|ferrix-types)\  ]]; then
     run 'WASM build' cargo build --package ferrix-types --target wasm32-unknown-unknown
