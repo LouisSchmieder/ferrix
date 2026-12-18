@@ -3,7 +3,7 @@
 #![allow(clippy::expect_used)]
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use ferrix_db::events::{self, Event, Subscribers};
@@ -225,21 +225,38 @@ async fn deleting_an_event_does_not_affect_its_jobs() {
 async fn a_failing_subscriber_is_retried_without_affecting_another() {
     let (_database, pool) = database().await;
     let mut reporting = Reporting::new();
+    // Fails until the other subscriber has received the event, so holding that one up would be
+    // noticed.
+    let delivered = Arc::new(AtomicBool::new(false));
+    let other_is_done = delivered.clone();
     let runs = Arc::new(AtomicUsize::new(0));
     let counter = runs.clone();
     reporting
         .subscribers
         .register(&mut reporting.handlers, "forgetful", move |_: Planted| {
             let earlier = counter.fetch_add(1, Ordering::SeqCst);
+            let done = other_is_done.load(Ordering::SeqCst);
             async move {
-                if earlier < 2 {
+                if earlier == 0 || !done {
                     return Err("not yet".into());
                 }
                 Ok(())
             }
         })
         .expect("a new name");
-    reporting.on_planted("gardener");
+    let sender = reporting.sender.clone();
+    reporting
+        .subscribers
+        .register(
+            &mut reporting.handlers,
+            "gardener",
+            move |event: Planted| {
+                delivered.store(true, Ordering::SeqCst);
+                let sent = sender.send(("gardener", event.tree));
+                async move { Ok(sent?) }
+            },
+        )
+        .expect("a new name");
 
     store(&pool, &reporting.subscribers, &Planted { tree: 1 }).await;
     start(&pool, reporting.handlers);
@@ -248,7 +265,7 @@ async fn a_failing_subscriber_is_retried_without_affecting_another() {
         all_deliveries(&pool, &mut reporting.deliveries).await,
         [("gardener", 1)]
     );
-    assert_eq!(runs.load(Ordering::SeqCst), 3);
+    assert!(runs.load(Ordering::SeqCst) >= 2);
 }
 
 #[tokio::test]
@@ -302,6 +319,36 @@ fn two_subscribers_with_the_same_name_are_rejected() {
         error.to_string(),
         "there are two subscribers with the name \"gardener\""
     );
+}
+
+#[tokio::test]
+async fn two_types_of_event_cannot_share_a_kind() {
+    #[derive(Serialize, Deserialize)]
+    struct AlsoPlanted;
+
+    impl Event for AlsoPlanted {
+        const KIND: &'static str = Planted::KIND;
+    }
+
+    let (_database, pool) = database().await;
+    let mut reporting = Reporting::new();
+    reporting.on_planted("gardener");
+
+    let error = reporting
+        .subscribers
+        .register(
+            &mut reporting.handlers,
+            "carpenter",
+            |_: AlsoPlanted| async { Ok(()) },
+        )
+        .expect_err("the kind belongs to another type");
+    assert!(error.to_string().contains("planted"), "{error}");
+
+    let mut transaction = pool.begin().await.expect("a transaction");
+    let error = events::store(&mut transaction, &reporting.subscribers, &AlsoPlanted)
+        .await
+        .expect_err("the kind belongs to another type");
+    assert!(error.to_string().contains("planted"), "{error}");
 }
 
 #[derive(Serialize, Deserialize)]

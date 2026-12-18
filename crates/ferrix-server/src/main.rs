@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
-use ferrix_db::events::{DuplicateSubscriber, Subscribers};
+use ferrix_db::events::{SubscribeError, Subscribers};
 use ferrix_db::jobs::{Handlers, Worker, WorkerSettings};
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
@@ -31,7 +31,7 @@ enum ServerError {
     #[error(transparent)]
     Database(#[from] ferrix_db::Error),
     #[error(transparent)]
-    Subscriber(#[from] DuplicateSubscriber),
+    Subscriber(#[from] SubscribeError),
     #[error("cannot listen on {address:?}: {source}")]
     Listen { address: String, source: io::Error },
     #[error("the server failed: {0}")]
@@ -92,7 +92,7 @@ fn handlers() -> Handlers {
 }
 
 /// All subscribers to events. The epics that react to events add theirs here.
-fn subscribers(_handlers: &mut Handlers) -> Result<Subscribers, DuplicateSubscriber> {
+fn subscribers(_handlers: &mut Handlers) -> Result<Subscribers, SubscribeError> {
     Ok(Subscribers::new())
 }
 

@@ -4,6 +4,7 @@
 //! subscriber. The sender does not know them: it receives the [`Subscribers`] that were registered
 //! at start-up as a value. Like every job, a subscriber can run more than once and in any order.
 
+use std::any::TypeId;
 use std::collections::HashMap;
 
 use serde::Serialize;
@@ -26,16 +27,28 @@ pub trait Event: Serialize + DeserializeOwned + Send + Sync + 'static {
     const KIND: &'static str;
 }
 
-/// Two subscribers were registered with the same name.
+/// Why a subscriber cannot be registered.
 #[derive(Debug, thiserror::Error)]
-#[error("there are two subscribers with the name {0:?}")]
-pub struct DuplicateSubscriber(&'static str);
+pub enum SubscribeError {
+    #[error("there are two subscribers with the name {0:?}")]
+    DuplicateName(&'static str),
+    /// Otherwise a subscriber would receive events that it does not understand.
+    #[error("there are two different types of event with the kind {0:?}")]
+    DuplicateEvent(&'static str),
+}
 
 /// Who reacts to which kind of event, registered at start-up.
 #[derive(Debug, Clone, Default)]
 pub struct Subscribers {
-    /// The kinds of job to create for each kind of event.
-    job_kinds: HashMap<&'static str, Vec<String>>,
+    by_event_kind: HashMap<&'static str, Subscription>,
+}
+
+/// The subscribers to one kind of event.
+#[derive(Debug, Clone)]
+struct Subscription {
+    event_type: TypeId,
+    /// The kinds of job to create for each event.
+    job_kinds: Vec<String>,
 }
 
 impl Subscribers {
@@ -53,18 +66,39 @@ impl Subscribers {
         handlers: &mut Handlers,
         name: &'static str,
         handler: H,
-    ) -> Result<(), DuplicateSubscriber>
+    ) -> Result<(), SubscribeError>
     where
         E: Event,
         H: Fn(E) -> F + Send + Sync + 'static,
         F: Future<Output = Result<(), HandlerError>> + Send + 'static,
     {
+        let subscription = self
+            .by_event_kind
+            .entry(E::KIND)
+            .or_insert_with(|| Subscription {
+                event_type: TypeId::of::<E>(),
+                job_kinds: Vec::new(),
+            });
+        if subscription.event_type != TypeId::of::<E>() {
+            return Err(SubscribeError::DuplicateEvent(E::KIND));
+        }
         let job_kind = format!("{JOB_KIND_PREFIX}{name}");
         if !handlers.insert(job_kind.clone(), handler) {
-            return Err(DuplicateSubscriber(name));
+            return Err(SubscribeError::DuplicateName(name));
         }
-        self.job_kinds.entry(E::KIND).or_default().push(job_kind);
+        subscription.job_kinds.push(job_kind);
         Ok(())
+    }
+
+    /// The kinds of job to create for an event of the type `E`.
+    fn job_kinds<E: Event>(&self) -> Result<&[String], SubscribeError> {
+        match self.by_event_kind.get(E::KIND) {
+            None => Ok(&[]),
+            Some(subscription) if subscription.event_type == TypeId::of::<E>() => {
+                Ok(&subscription.job_kinds)
+            }
+            Some(_) => Err(SubscribeError::DuplicateEvent(E::KIND)),
+        }
     }
 }
 
@@ -75,10 +109,8 @@ pub async fn store<E: Event>(
     event: &E,
 ) -> Result<(), sqlx::Error> {
     let job_kinds = subscribers
-        .job_kinds
-        .get(E::KIND)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+        .job_kinds::<E>()
+        .map_err(|error| sqlx::Error::InvalidArgument(error.to_string()))?;
     // A single statement, so that a caller who stops waiting cannot commit only a part of it.
     sqlx::query!(
         "WITH event AS (
