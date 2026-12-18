@@ -108,7 +108,9 @@ impl Drop for TestDatabase {
             .map_err(|error| error.to_string())
             .and_then(|_| match result.recv_timeout(REMOVAL_TIMEOUT) {
                 Ok(result) => result.map_err(|error| error.to_string()),
-                Err(RecvTimeoutError::Timeout) => Ok(()),
+                Err(RecvTimeoutError::Timeout) => Err(format!(
+                    "not finished within {REMOVAL_TIMEOUT:?}, but still running"
+                )),
                 Err(RecvTimeoutError::Disconnected) => Err("the clean-up panicked".to_owned()),
             });
         if let Err(error) = removed {

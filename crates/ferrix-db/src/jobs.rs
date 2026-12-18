@@ -176,24 +176,30 @@ impl Worker {
         }
 
         let mut running = JoinSet::new();
+        // The jobs of this worker. While it runs one, only another worker may take it over: after an
+        // outage, the reservation can have expired although the handler is fine.
+        let mut own_jobs = HashMap::new();
         loop {
             let free = usize::try_from(self.settings.concurrency)
                 .unwrap_or(usize::MAX)
                 .saturating_sub(running.len());
-            if let Err(error) = self.fail_abandoned().await {
+            let own_ids: Vec<i64> = own_jobs.values().copied().collect();
+            if let Err(error) = self.fail_abandoned(&own_ids).await {
                 error!(%error, "cannot look for abandoned jobs");
             }
             if free > 0 {
-                match self.reserve(free).await {
+                match self.reserve(free, &own_ids).await {
                     Ok(jobs) => {
                         for job in jobs {
                             if let Some(handler) = self.handlers.get(job.kind.as_str()) {
-                                running.spawn(attempt(
+                                let id = job.id;
+                                let task = running.spawn(attempt(
                                     self.pool.clone(),
                                     handler.clone(),
                                     job,
                                     self.settings.clone(),
                                 ));
+                                own_jobs.insert(task.id(), id);
                             }
                         }
                     }
@@ -205,10 +211,15 @@ impl Worker {
             // A finished job makes room, so the worker looks for the next one at once.
             tokio::select! {
                 () = tokio::time::sleep(self.settings.poll_interval) => {}
-                Some(finished) = running.join_next() => {
-                    if let Err(error) = finished {
-                        error!(%error, "a job was aborted");
-                    }
+                Some(finished) = running.join_next_with_id() => {
+                    let task = match finished {
+                        Ok((task, ())) => task,
+                        Err(error) => {
+                            error!(%error, "a job was aborted");
+                            error.id()
+                        }
+                    };
+                    own_jobs.remove(&task);
                 }
             }
         }
@@ -242,7 +253,7 @@ impl Worker {
 
     /// Marks jobs as failed whose last attempt ended with the death of its worker. A job that
     /// crashes the process every time therefore stops at some point.
-    async fn fail_abandoned(&self) -> Result<(), sqlx::Error> {
+    async fn fail_abandoned(&self, own_ids: &[i64]) -> Result<(), sqlx::Error> {
         const ABANDONED: &str = "the reservation expired during the last attempt";
 
         let abandoned = limited(
@@ -255,6 +266,7 @@ impl Worker {
                        WHERE failed_at IS NULL
                          AND reserved_until <= now()
                          AND attempts >= max_attempts
+                         AND id <> ALL($2)
                        FOR UPDATE SKIP LOCKED
                    )
                    UPDATE jobs
@@ -266,6 +278,7 @@ impl Worker {
                    WHERE jobs.id = abandoned.id
                    RETURNING jobs.id, kind, attempts"#,
                     ABANDONED,
+                    own_ids,
                 )
                 .fetch_all(connection)
                 .await
@@ -286,7 +299,11 @@ impl Worker {
 
     /// Reserves up to `limit` due jobs, including those whose worker died. The single statement is its own short transaction, so none
     /// is open while a handler runs.
-    async fn reserve(&self, limit: usize) -> Result<Vec<ReservedJob>, sqlx::Error> {
+    async fn reserve(
+        &self,
+        limit: usize,
+        own_ids: &[i64],
+    ) -> Result<Vec<ReservedJob>, sqlx::Error> {
         limited(
             &self.pool,
             self.settings.database_timeout,
@@ -298,6 +315,7 @@ impl Worker {
                    WHERE failed_at IS NULL
                      AND (reservation_id IS NULL OR reserved_until <= now())
                      AND attempts < max_attempts
+                     AND id <> ALL($4)
                      AND run_at <= now()
                      AND kind = ANY($1)
                    ORDER BY run_at, id
@@ -314,6 +332,7 @@ impl Worker {
                     &self.kinds,
                     i64::try_from(limit).unwrap_or(i64::MAX),
                     self.settings.reservation.as_secs_f64(),
+                    own_ids,
                 )
                 .fetch_all(connection)
                 .await
@@ -331,18 +350,19 @@ async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: Wor
         reservation_id,
     } = job;
     let mut handler = pin!(run_handler(handler, payload));
+    let mut pause = settings.extension_interval;
     let result = loop {
         tokio::select! {
             result = &mut handler => break result,
-            () = tokio::time::sleep(settings.extension_interval) => {}
+            () = tokio::time::sleep(pause) => {}
         }
         let extended = limited(&pool, settings.database_timeout, async |connection| {
             extend(connection, id, reservation_id, settings.reservation).await
         })
         .await;
         match extended {
-            Ok(true) => {}
-            // Another worker runs the job now. Returning aborts the handler.
+            Ok(true) => pause = settings.extension_interval,
+            // The job belongs to another worker or has failed. Returning aborts the handler.
             Ok(false) => {
                 warn!(
                     id,
@@ -350,45 +370,63 @@ async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: Wor
                 );
                 return;
             }
-            Err(error) => warn!(id, kind, %error, "cannot extend the reservation of a job"),
+            Err(error) => {
+                warn!(id, kind, %error, "cannot extend the reservation of a job");
+                pause = settings.poll_interval;
+            }
         }
     };
     let Err(error) = result else {
-        let completed = limited(&pool, settings.database_timeout, async |connection| {
-            complete(connection, id, reservation_id).await
+        let completed = persistently(&settings, &kind, "completed", || {
+            limited(&pool, settings.database_timeout, async |connection| {
+                complete(connection, id, reservation_id).await
+            })
         })
         .await;
-        match completed {
-            Ok(true) => {}
-            Ok(false) => warn!(id, kind, "a job was completed after losing its reservation"),
-            Err(error) => error!(id, kind, %error, "cannot delete a completed job"),
+        if !completed {
+            warn!(id, kind, "a job was completed after losing its reservation");
         }
         return;
     };
 
     // PostgreSQL cannot store the character NUL.
     let error = error.replace('\0', "\u{fffd}");
-    let failed = limited(&pool, settings.database_timeout, async |connection| {
-        fail(connection, id, reservation_id, &error, &settings).await
+    let failed = persistently(&settings, &kind, &error, || {
+        limited(&pool, settings.database_timeout, async |connection| {
+            fail(connection, id, reservation_id, &error, &settings).await
+        })
     })
     .await;
     match failed {
-        Ok(Some(Failure {
+        Some(Failure {
             attempts,
             finally: false,
-        })) => {
-            warn!(id, kind, attempts, error, "a job failed and will run again");
-        }
-        Ok(Some(Failure {
+        }) => warn!(id, kind, attempts, error, "a job failed and will run again"),
+        Some(Failure {
             attempts,
             finally: true,
-        })) => {
-            error!(id, kind, attempts, error, "a job finally failed");
+        }) => error!(id, kind, attempts, error, "a job finally failed"),
+        None => warn!(id, kind, error, "a job failed after losing its reservation"),
+    }
+}
+
+/// Stores the result of a job, however long the database is unavailable. Otherwise a job that
+/// ended during an outage would run again, or count as failed after its last attempt.
+async fn persistently<T, F>(
+    settings: &WorkerSettings,
+    kind: &str,
+    result: &str,
+    store: impl Fn() -> F,
+) -> T
+where
+    F: Future<Output = Result<T, sqlx::Error>>,
+{
+    loop {
+        match store().await {
+            Ok(answer) => return answer,
+            Err(error) => warn!(kind, result, %error, "cannot store the result of a job yet"),
         }
-        Ok(None) => warn!(id, kind, error, "a job failed after losing its reservation"),
-        Err(database_error) => {
-            error!(id, kind, error, %database_error, "cannot record the failure of a job");
-        }
+        tokio::time::sleep(settings.poll_interval).await;
     }
 }
 

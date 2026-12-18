@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH abandoned AS MATERIALIZED (\n                       SELECT id FROM jobs\n                       WHERE failed_at IS NULL\n                         AND reserved_until <= now()\n                         AND attempts >= max_attempts\n                       FOR UPDATE SKIP LOCKED\n                   )\n                   UPDATE jobs\n                   SET reservation_id = NULL,\n                       reserved_until = NULL,\n                       last_error = $1,\n                       failed_at = now()\n                   FROM abandoned\n                   WHERE jobs.id = abandoned.id\n                   RETURNING jobs.id, kind, attempts",
+  "query": "WITH abandoned AS MATERIALIZED (\n                       SELECT id FROM jobs\n                       WHERE failed_at IS NULL\n                         AND reserved_until <= now()\n                         AND attempts >= max_attempts\n                         AND id <> ALL($2)\n                       FOR UPDATE SKIP LOCKED\n                   )\n                   UPDATE jobs\n                   SET reservation_id = NULL,\n                       reserved_until = NULL,\n                       last_error = $1,\n                       failed_at = now()\n                   FROM abandoned\n                   WHERE jobs.id = abandoned.id\n                   RETURNING jobs.id, kind, attempts",
   "describe": {
     "columns": [
       {
@@ -39,7 +39,8 @@
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Text",
+        "Int8Array"
       ]
     },
     "nullable": [
@@ -48,5 +49,5 @@
       false
     ]
   },
-  "hash": "7c6dab27b3bdfa2f83c04cfd64b939d1441f8be8d6cee2715962fc86aa9a9454"
+  "hash": "5322f15eb1242749c17dd54fee710ad2516f90bd3bd2d9645da5b5a865cd8d3a"
 }
