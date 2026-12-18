@@ -87,6 +87,7 @@ async fn run() -> Result<(), ServerError> {
 }
 
 /// The handlers of all kinds of job. The epics that need background work add theirs here.
+#[cfg_attr(not(test), allow(clippy::unwrap_used))]
 fn handlers() -> Handlers {
     Handlers::new()
 }
