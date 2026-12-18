@@ -4,7 +4,7 @@ Ferrix is a lightweight, self-hosted Git platform where every pipeline result is
 
 ## Status
 
-Ferrix is in early development and not usable yet. The server starts and answers a health check; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
+Ferrix is in early development and not usable yet. The server starts, prepares its database and answers a health check; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Build
 
@@ -16,9 +16,17 @@ cargo build
 
 ## Run
 
+Ferrix needs a PostgreSQL 18 database and creates its tables there by itself. `FERRIX_DATABASE_URL` says where it is and has no default. With Docker and its Compose plugin, this starts a database for development and then Ferrix:
+
 ```sh
+docker compose up --detach --wait
+export FERRIX_DATABASE_URL=postgres://ferrix:ferrix@127.0.0.1:5432/ferrix
 cargo run
 ```
+
+Connections use TLS if the database offers it, without checking the certificate. For a database on another machine, add `?sslmode=verify-full` to the address. The certificate is then checked against the authorities the system trusts; `&sslrootcert=/path/to/ca.pem` adds one of your own. Other modes than `verify-ca` and `verify-full` do not check it.
+
+Special characters in the password must be percent-encoded, such as `%3F` for `?`.
 
 Ferrix listens on `127.0.0.1:3000`. Set `FERRIX_LISTEN_ADDRESS` to change that:
 
@@ -34,7 +42,7 @@ curl -i http://127.0.0.1:3000/-/health
 
 ## Test
 
-The tests need PostgreSQL 18. With Docker and its Compose plugin, this starts one that is reachable only from your machine:
+The tests need PostgreSQL 18. The Compose file starts one that is reachable only from your machine:
 
 ```sh
 docker compose up --detach --wait

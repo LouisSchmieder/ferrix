@@ -104,6 +104,7 @@ SSH accepts public keys only and runs nothing but `git-upload-pack` and `git-rec
 - PostgreSQL 18 is the minimum version. Compose and CI use the same major version.
 - All migrations live in `ferrix-db`, in one sequence. Each table still belongs to one crate.
 - If the database cannot be reached at start-up, the server exits with a clear error.
+- Connections to the database support TLS through rustls and trust the certificate authorities of the system.
 - An event is stored in the transaction of the change it describes and becomes one job per subscriber ([ADR-0012](adr/0012-own-job-queue-and-events.md)). `ferrix-server` connects events to subscribers; the sender does not know them.
 - A job can run more than once and in any order. Handlers must tolerate both.
 - A failing job is retried with growing delays, 10 attempts by default; a kind of job can set its own number. After the last attempt it is marked as failed and logged as an error.

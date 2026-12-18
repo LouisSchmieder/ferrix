@@ -18,6 +18,8 @@ When `Cargo.lock` changes, also run `cargo deny --locked check`.
 
 `cargo test` needs `git` and a running PostgreSQL. If the database is missing, start it with `docker compose up --detach --wait`; report tests you could not run.
 
+To run the server against that database, set `FERRIX_DATABASE_URL=postgres://ferrix:ferrix@127.0.0.1:5432/ferrix`. The tests do not use this variable.
+
 ## Read first
 
 - `docs/architecture.md`: before adding a dependency, crate, table, endpoint or Git operation
