@@ -18,9 +18,9 @@ use time::OffsetDateTime;
 use tokio::io::copy_bidirectional;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
-use tokio::sync::{Barrier, watch};
+use tokio::sync::{Barrier, Notify, watch};
 use tokio::task::{JoinHandle, JoinSet};
-use tokio::time::{sleep, timeout};
+use tokio::time::{Instant, sleep, timeout};
 use tracing::subscriber::DefaultGuard;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -529,14 +529,205 @@ async fn the_delay_doubles_up_to_one_hour() {
         .await
         .expect("the attempt should fail");
         let expected = f64::from(expected);
+        // Not exact: time passes before the query, and its clock can start just before the failure.
         assert!(
-            delay <= expected && delay > expected - 5.0,
+            (delay - expected).abs() < 5.0,
             "{delay} seconds after attempt {attempts}"
         );
         sqlx::query!("UPDATE jobs SET run_at = now()")
             .execute(&pool)
             .await
             .expect("the job should become due");
+    }
+}
+
+/// Reservations that expire quickly, but are extended often enough for a busy machine.
+fn short_lived() -> WorkerSettings {
+    WorkerSettings {
+        reservation: Duration::from_secs(1),
+        extension_interval: Duration::from_millis(100),
+        ..eager()
+    }
+}
+
+/// Registers a handler that reports its start and never ends.
+fn endless<J: Job>(handlers: &mut Handlers) -> UnboundedReceiver<String> {
+    let (sender, started) = unbounded_channel();
+    handlers
+        .register(move |_: J| {
+            let sender = sender.clone();
+            async move {
+                sender.send(J::KIND.to_owned())?;
+                std::future::pending().await
+            }
+        })
+        .expect("the first handler of this kind");
+    started
+}
+
+#[tokio::test]
+async fn a_job_longer_than_its_reservation_runs_once() {
+    let (_database, pool) = database().await;
+    create(&pool, &greet("Ada")).await;
+    let runs = Arc::new(AtomicUsize::new(0));
+
+    for _ in 0..2 {
+        let runs = runs.clone();
+        let mut handlers = Handlers::new();
+        handlers
+            .register(move |_: Greet| {
+                runs.fetch_add(1, Ordering::SeqCst);
+                async {
+                    sleep(short_lived().reservation * 5 / 2).await;
+                    Ok(())
+                }
+            })
+            .expect("the first handler of this kind");
+        start(&pool, handlers, short_lived());
+    }
+
+    wait_for_stored_jobs(&pool, 0).await;
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn another_worker_takes_over_the_job_of_an_aborted_one() {
+    let (_database, pool) = database().await;
+    create(&pool, &greet("Ada")).await;
+    let mut handlers = Handlers::new();
+    let mut started = endless::<Greet>(&mut handlers);
+    let first = start(&pool, handlers, short_lived());
+    next(&mut started).await;
+
+    let (handlers, mut names) = reporting();
+    start(&pool, handlers, short_lived());
+    first.abort();
+    let aborted = Instant::now();
+
+    assert_eq!(next(&mut names).await, "Ada");
+    assert!(aborted.elapsed() > short_lived().reservation / 2);
+    wait_for_stored_jobs(&pool, 0).await;
+}
+
+/// A kind of job with a single attempt.
+#[derive(Serialize, Deserialize)]
+struct Deadly;
+
+impl Job for Deadly {
+    const KIND: &'static str = "deadly";
+    const MAX_ATTEMPTS: u16 = 1;
+}
+
+async fn create_deadly(pool: &PgPool) {
+    let mut transaction = pool.begin().await.expect("a transaction");
+    jobs::create(&mut transaction, &Deadly)
+        .await
+        .expect("a job");
+    transaction.commit().await.expect("a commit");
+}
+
+#[tokio::test]
+async fn a_job_whose_last_worker_died_finally_fails() {
+    let (logs, _guard) = Logs::capture();
+    let (_database, pool) = database().await;
+    create_deadly(&pool).await;
+    let mut handlers = Handlers::new();
+    let mut started = endless::<Deadly>(&mut handlers);
+    let first = start(&pool, handlers, short_lived());
+    next(&mut started).await;
+    first.abort();
+
+    let mut handlers = Handlers::new();
+    let runs = failing::<Deadly>(&mut handlers);
+    start(&pool, handlers, short_lived());
+
+    let failed = wait_for_final_failure(&pool, "deadly").await;
+    assert_eq!(failed.attempts, 1);
+    assert!(failed.last_error.contains("expired"));
+    assert_eq!(runs.load(Ordering::SeqCst), 0);
+    logs.wait_for("a job finally failed").await;
+    let text = logs.text();
+    let entry = text
+        .lines()
+        .find(|line| line.contains("a job finally failed"))
+        .expect("the log entry");
+    for part in ["ERROR", "deadly", "expired"] {
+        assert!(entry.contains(part), "{entry}");
+    }
+}
+
+#[tokio::test]
+async fn a_worker_without_a_valid_reservation_cannot_change_the_job() {
+    // What the first worker tries after it lost the reservation, and what it logs then.
+    for (action, message) in [
+        (
+            "complete",
+            "a job was completed after losing its reservation",
+        ),
+        ("fail", "a job failed after losing its reservation"),
+        (
+            "extend",
+            "a running job lost its reservation and was aborted",
+        ),
+    ] {
+        let (logs, _guard) = Logs::capture();
+        let (_database, pool) = database().await;
+        create(&pool, &greet("Ada")).await;
+        let (sender, mut started) = unbounded_channel();
+        let lost = Arc::new(Notify::new());
+        let reservation_is_lost = lost.clone();
+        // Closed as soon as the handler has ended, also if it was aborted.
+        let (alive, mut ended) = unbounded_channel::<()>();
+        let alive = Arc::new(Mutex::new(Some(alive)));
+        let mut handlers = Handlers::new();
+        handlers
+            .register(move |job: Greet| {
+                let (sender, lost) = (sender.clone(), reservation_is_lost.clone());
+                let alive = alive.lock().expect("the sender").take();
+                async move {
+                    let _alive = alive;
+                    sender.send(job.name)?;
+                    lost.notified().await;
+                    match action {
+                        "complete" => Ok(()),
+                        "fail" => Err("no voice".into()),
+                        _ => std::future::pending().await,
+                    }
+                }
+            })
+            .expect("the first handler of this kind");
+        let settings = WorkerSettings {
+            // Otherwise the loss is noticed before the handler ends.
+            extension_interval: if action == "extend" {
+                Duration::from_millis(50)
+            } else {
+                TIMEOUT
+            },
+            ..eager()
+        };
+        start(&pool, handlers, settings);
+        next(&mut started).await;
+
+        // Stands in for a successor that took the job over.
+        let successor = sqlx::query!(
+            r#"UPDATE jobs
+               SET reservation_id = gen_random_uuid(), reserved_until = now() + interval '1 hour'
+               RETURNING to_jsonb(jobs) AS "job!""#
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("the job should be reserved");
+        lost.notify_one();
+        logs.wait_for(message).await;
+        timeout(TIMEOUT, ended.recv())
+            .await
+            .expect("the handler should have ended");
+
+        let job = sqlx::query_scalar!(r#"SELECT to_jsonb(jobs) AS "job!" FROM jobs"#)
+            .fetch_one(&pool)
+            .await
+            .expect("the job should still exist");
+        assert_eq!(job, successor.job, "after trying to {action}");
     }
 }
 
@@ -645,6 +836,73 @@ async fn the_worker_resumes_after_its_connection_went_silent() {
     create(&pool, &greet("after")).await;
 
     assert_eq!(next(&mut names).await, "after");
+}
+
+/// Waits until the only job is reserved, or until its reservation has expired.
+async fn wait_for_reservation(pool: &PgPool, valid: bool) {
+    timeout(TIMEOUT, async {
+        loop {
+            let current = sqlx::query_scalar!(
+                r#"SELECT coalesce(reserved_until > now(), false) AS "valid!" FROM jobs"#
+            )
+            .fetch_one(pool)
+            .await
+            .expect("the job should still exist");
+            if current == valid {
+                return;
+            }
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the reservation should change");
+}
+
+#[tokio::test]
+async fn a_running_job_survives_an_outage_longer_than_its_reservation() {
+    for ends_during_outage in [false, true] {
+        let (logs, _guard) = Logs::capture();
+        let (database, pool) = database().await;
+        create_deadly(&pool).await;
+        let mut proxy = Proxy::start(&pool).await;
+        let finish = Arc::new(Notify::new());
+        let finished = finish.clone();
+        let (sender, mut started) = unbounded_channel();
+        let mut handlers = Handlers::new();
+        handlers
+            .register(move |_: Deadly| {
+                let (sender, finished) = (sender.clone(), finished.clone());
+                async move {
+                    sender.send("started".to_owned())?;
+                    finished.notified().await;
+                    Ok(())
+                }
+            })
+            .expect("the first handler of this kind");
+        let settings = WorkerSettings {
+            database_timeout: Duration::from_millis(300),
+            ..short_lived()
+        };
+        start(&proxy.pool(&database), handlers, settings);
+        next(&mut started).await;
+
+        proxy.refuse().await;
+        wait_for_reservation(&pool, false).await;
+        if ends_during_outage {
+            finish.notify_one();
+            logs.wait_for("cannot store the result of a job yet").await;
+        }
+        proxy.accept_again().await;
+        if !ends_during_outage {
+            wait_for_reservation(&pool, true).await;
+            finish.notify_one();
+        }
+
+        // The job is completed, neither repeated nor marked as failed.
+        wait_for_stored_jobs(&pool, 0).await;
+        assert!(started.try_recv().is_err());
+        assert!(!logs.text().contains("finally failed"));
+    }
 }
 
 #[test]

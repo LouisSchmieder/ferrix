@@ -7,7 +7,9 @@ use std::env::{self, VarError};
 use std::fmt::{self, Debug, Display, Formatter};
 use std::io::{self, Write};
 use std::str::FromStr;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
+use std::time::Duration;
 
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
@@ -17,6 +19,11 @@ use url::Url;
 const URL_VARIABLE: &str = "FERRIX_TEST_DATABASE_URL";
 /// The database from `compose.yaml`.
 const DEFAULT_URL: &str = "postgres://ferrix:ferrix@127.0.0.1:5432/ferrix";
+
+/// How long a test waits for the removal of its database. PostgreSQL first waits until every
+/// connection reacts, also one that this test was just opening and that stands still meanwhile.
+/// Once the test goes on and ends, its connections close, and PostgreSQL finishes the removal.
+const REMOVAL_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// A database of its own for one test, removed when the value is dropped, also by a panic.
 pub struct TestDatabase {
@@ -93,12 +100,18 @@ impl Drop for TestDatabase {
         let statement = format!("DROP DATABASE IF EXISTS {} WITH (FORCE)", self.name);
         // `drop` cannot wait for a future, and the runtime of the test must not be blocked by a
         // second one, so the clean-up gets its own thread.
+        let (sender, result) = mpsc::channel();
         let removed = thread::Builder::new()
-            .spawn(move || remove(&server, statement))
+            .spawn(move || {
+                let _ = sender.send(remove(&server, statement));
+            })
             .map_err(|error| error.to_string())
-            .and_then(|thread| match thread.join() {
+            .and_then(|_| match result.recv_timeout(REMOVAL_TIMEOUT) {
                 Ok(result) => result.map_err(|error| error.to_string()),
-                Err(_) => Err("the clean-up panicked".to_owned()),
+                Err(RecvTimeoutError::Timeout) => Err(format!(
+                    "not finished within {REMOVAL_TIMEOUT:?}, but still running"
+                )),
+                Err(RecvTimeoutError::Disconnected) => Err("the clean-up panicked".to_owned()),
             });
         if let Err(error) = removed {
             let _ = writeln!(
