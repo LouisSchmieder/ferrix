@@ -20,15 +20,21 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout_at};
 use tracing::{error, warn};
 
+use crate::events::JOB_KIND_PREFIX;
+
+/// How often a job is tried if its kind does not set its own number.
+pub(crate) const DEFAULT_MAX_ATTEMPTS: u16 = 10;
+
 /// A kind of job. The value is the payload and is stored as JSON.
 ///
 /// The payload contains IDs rather than copies of data, and never secrets: error messages may quote
 /// it. Its texts must not contain the character NUL, which PostgreSQL cannot store.
 pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
     /// The stable name of this kind. Waiting jobs are found by it, also after an update of Ferrix.
+    /// It must not start with `subscriber:`, which marks the jobs of subscribers to events.
     const KIND: &'static str;
     /// How often the job is tried before it finally fails. At least 1.
-    const MAX_ATTEMPTS: u16 = 10;
+    const MAX_ATTEMPTS: u16 = DEFAULT_MAX_ATTEMPTS;
 }
 
 /// Creates a job that runs as soon as possible after `transaction` is committed.
@@ -72,14 +78,20 @@ pub type HandlerError = Box<dyn std::error::Error + Send + Sync>;
 type Attempt = Pin<Box<dyn Future<Output = Result<(), HandlerError>> + Send>>;
 type Handler = Arc<dyn Fn(Value) -> Attempt + Send + Sync>;
 
-/// Two handlers were registered for the same kind of job.
+/// Why a handler cannot be registered.
 #[derive(Debug, thiserror::Error)]
-#[error("there is already a handler for jobs of the kind {0:?}")]
-pub struct DuplicateHandler(&'static str);
+pub enum RegisterError {
+    #[error("there is already a handler for jobs of the kind {0:?}")]
+    Duplicate(&'static str),
+    #[error(
+        "the kind of job {0:?} starts with {JOB_KIND_PREFIX:?}, which is reserved for subscribers"
+    )]
+    Reserved(&'static str),
+}
 
 /// The handlers of all kinds of job, registered at start-up.
 #[derive(Default)]
-pub struct Handlers(HashMap<&'static str, Handler>);
+pub struct Handlers(HashMap<String, Handler>);
 
 impl Handlers {
     pub fn new() -> Self {
@@ -87,22 +99,40 @@ impl Handlers {
     }
 
     /// Runs `handler` for every job of the kind `J`.
-    pub fn register<J, H, F>(&mut self, handler: H) -> Result<(), DuplicateHandler>
+    pub fn register<J, H, F>(&mut self, handler: H) -> Result<(), RegisterError>
     where
         J: Job,
         H: Fn(J) -> F + Send + Sync + 'static,
         F: Future<Output = Result<(), HandlerError>> + Send + 'static,
     {
-        match self.0.entry(J::KIND) {
-            Entry::Occupied(_) => Err(DuplicateHandler(J::KIND)),
+        if J::KIND.starts_with(JOB_KIND_PREFIX) {
+            return Err(RegisterError::Reserved(J::KIND));
+        }
+        if !self.insert(J::KIND.to_owned(), handler) {
+            return Err(RegisterError::Duplicate(J::KIND));
+        }
+        Ok(())
+    }
+
+    /// Runs `handler` for every job of `kind`, unless that kind already has one. Returns whether
+    /// the handler was added.
+    #[must_use]
+    pub(crate) fn insert<P, H, F>(&mut self, kind: String, handler: H) -> bool
+    where
+        P: DeserializeOwned,
+        H: Fn(P) -> F + Send + Sync + 'static,
+        F: Future<Output = Result<(), HandlerError>> + Send + 'static,
+    {
+        match self.0.entry(kind) {
+            Entry::Occupied(_) => false,
             Entry::Vacant(entry) => {
                 entry.insert(Arc::new(move |payload| {
                     match serde_json::from_value(payload) {
-                        Ok(job) => Box::pin(handler(job)),
+                        Ok(payload) => Box::pin(handler(payload)),
                         Err(error) => Box::pin(std::future::ready(Err(error.into()))),
                     }
                 }));
-                Ok(())
+                true
             }
         }
     }
@@ -144,7 +174,7 @@ impl Default for WorkerSettings {
 /// Runs jobs in the background. Several workers can share a database.
 pub struct Worker {
     pool: PgPool,
-    handlers: HashMap<&'static str, Handler>,
+    handlers: HashMap<String, Handler>,
     /// The kinds that have a handler, in the form that the queries need.
     kinds: Vec<String>,
     settings: WorkerSettings,
@@ -160,7 +190,7 @@ struct ReservedJob {
 impl Worker {
     pub fn new(pool: PgPool, handlers: Handlers, settings: WorkerSettings) -> Self {
         let Handlers(handlers) = handlers;
-        let kinds = handlers.keys().map(|&kind| kind.to_owned()).collect();
+        let kinds = handlers.keys().cloned().collect();
         Self {
             pool,
             handlers,
