@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ARRAY(SELECT kind FROM jobs ORDER BY kind) AS \"jobs!\",\n                      ARRAY(SELECT kind FROM events ORDER BY kind) AS \"events!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "jobs!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "events!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7e07aa5002c4600c07efdbe4d85b3f4ad9e35eed3eaacee3c25b641ec8bd511f"
+}
