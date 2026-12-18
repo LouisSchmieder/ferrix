@@ -35,7 +35,7 @@ impl Default for DatabaseSettings {
 ///
 /// A connection can go silent at any moment, for example because a firewall forgets it. sqlx would
 /// wait for an answer until the operating system gives up, and the connection would keep its place
-/// in the pool. Everything here therefore has a time limit.
+/// in the pool. Everything except a migration therefore has a time limit.
 #[derive(Debug, Clone)]
 pub struct Database {
     pool: PgPool,
@@ -49,7 +49,6 @@ impl Database {
         let pool = PgPoolOptions::new()
             // sqlx panics without a place in the pool.
             .max_connections(settings.max_connections.max(1))
-            .acquire_timeout(settings.timeout)
             // Replaces the test of sqlx, which has no time limit. After a failure, the pool opens
             // a new connection at once.
             .test_before_acquire(false)

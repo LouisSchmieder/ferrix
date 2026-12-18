@@ -7,9 +7,9 @@ use std::time::Duration;
 use common::{Logs, Proxy};
 use ferrix_db::test_database::TestDatabase;
 use ferrix_db::{Database, DatabaseSettings};
-use sqlx::PgConnection;
+use sqlx::{Connection, PgConnection};
 use tokio::sync::{Barrier, oneshot};
-use tokio::time::{sleep, timeout};
+use tokio::time::{Instant, sleep, timeout};
 
 mod common;
 
@@ -262,4 +262,88 @@ async fn a_query_ends_and_the_pool_recovers_if_the_database_refuses_connections(
     proxy.accept_again().await;
 
     recovery(&database).await;
+}
+
+#[tokio::test]
+async fn a_connection_is_closed_if_its_caller_gave_up() {
+    async fn process(connection: &mut PgConnection) -> Result<i32, sqlx::Error> {
+        sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(connection)
+            .await
+    }
+
+    let (_test_database, _proxy, database) = behind_proxy(settings()).await;
+    let returned = database.query(process).await.expect("a process");
+    let mut abandoned = None;
+    database
+        .query(async |connection| {
+            abandoned = Some(process(connection).await?);
+            std::future::pending::<Result<(), sqlx::Error>>().await
+        })
+        .await
+        .expect_err("the query never ends");
+
+    assert_eq!(abandoned, Some(returned));
+    assert_ne!(database.query(process).await.expect("a process"), returned);
+}
+
+#[tokio::test]
+async fn by_default_a_query_has_5_seconds_and_a_returned_connection_1_second() {
+    let (logs, _guard) = Logs::capture();
+    let (_test_database, proxy, database) = behind_proxy(DatabaseSettings::default()).await;
+    database
+        .query(async |connection| {
+            let result = answer(connection).await;
+            proxy.silence();
+            // From here on, the clock jumps ahead as soon as nothing is left to do but wait.
+            tokio::time::pause();
+            result
+        })
+        .await
+        .expect("the answer from before the silence");
+
+    let start = Instant::now();
+    logs.wait_for("did not answer when it was returned").await;
+    assert_eq!(start.elapsed().as_secs(), 1);
+
+    let start = Instant::now();
+    database.query(answer).await.expect_err("nobody answers");
+    assert_eq!(start.elapsed().as_secs(), 5);
+}
+
+#[tokio::test]
+async fn extreme_settings_do_not_panic() {
+    let (_test_database, _proxy, database) = behind_proxy(DatabaseSettings {
+        max_connections: 0,
+        timeout: Duration::MAX,
+        test_timeout: Duration::MAX,
+    })
+    .await;
+
+    for _ in 0..2 {
+        database.query(answer).await.expect("an answer");
+    }
+}
+
+#[tokio::test]
+async fn a_migration_may_take_longer_than_a_query() {
+    let test_database = TestDatabase::migrated().await.expect("a test database");
+    let database = ferrix_db::connect_with(test_database.url(), settings())
+        .await
+        .expect("a connection");
+    let mut other = PgConnection::connect(test_database.url())
+        .await
+        .expect("a connection");
+    let mut lock = other.begin().await.expect("a transaction");
+    sqlx::query("LOCK TABLE _sqlx_migrations")
+        .execute(&mut *lock)
+        .await
+        .expect("a lock");
+
+    let (migrated, ()) = tokio::join!(ferrix_db::migrate(&database), async {
+        sleep(2 * settings().timeout).await;
+        lock.rollback().await.expect("a rollback");
+    });
+
+    migrated.expect("the migration should wait for the lock");
 }
