@@ -2,13 +2,14 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use std::future::Ready;
 use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ferrix_db::jobs::{self, Handlers, Job, Worker, WorkerSettings};
+use ferrix_db::jobs::{self, HandlerError, Handlers, Job, Worker, WorkerSettings};
 use ferrix_db::test_database::TestDatabase;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -288,20 +289,255 @@ async fn no_transaction_is_open_while_a_handler_runs() {
     assert_eq!(open, 0);
 }
 
+/// Retries quickly.
+fn eager() -> WorkerSettings {
+    WorkerSettings {
+        retry_delay: Duration::from_millis(1),
+        max_retry_delay: Duration::from_millis(10),
+        ..settings()
+    }
+}
+
+/// A kind of job with its own number of attempts.
+#[derive(Serialize, Deserialize)]
+struct Fragile;
+
+impl Job for Fragile {
+    const KIND: &'static str = "fragile";
+    const MAX_ATTEMPTS: u16 = 3;
+}
+
+async fn create_fragile(pool: &PgPool) {
+    let mut transaction = pool.begin().await.expect("a transaction");
+    jobs::create(&mut transaction, &Fragile)
+        .await
+        .expect("a job");
+    transaction.commit().await.expect("a commit");
+}
+
+/// Registers a handler that counts its runs and always fails.
+fn failing<J: Job>(handlers: &mut Handlers) -> Arc<AtomicUsize> {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counter = runs.clone();
+    handlers
+        .register(move |_: J| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            async { Err("no \0 voice".into()) }
+        })
+        .expect("the first handler of this kind");
+    runs
+}
+
+struct FailedJob {
+    attempts: i32,
+    last_error: String,
+}
+
+async fn wait_for_final_failure(pool: &PgPool, kind: &str) -> FailedJob {
+    timeout(TIMEOUT, async {
+        loop {
+            let failed = sqlx::query_as!(
+                FailedJob,
+                r#"SELECT attempts, last_error AS "last_error!" FROM jobs
+                   WHERE kind = $1 AND failed_at BETWEEN now() - interval '1 minute' AND now()"#,
+                kind
+            )
+            .fetch_optional(pool)
+            .await
+            .expect("the jobs should be readable");
+            if let Some(failed) = failed {
+                return failed;
+            }
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the job should finally fail")
+}
+
 #[tokio::test]
-async fn a_failed_job_is_logged_and_stays() {
-    let (logs, _guard) = Logs::capture();
+async fn a_job_that_fails_at_first_runs_again_and_succeeds() {
     let (_database, pool) = database().await;
     create(&pool, &greet("Ada")).await;
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counter = runs.clone();
 
     let mut handlers = Handlers::new();
     handlers
-        .register(|_: Greet| async { Err("no voice".into()) })
+        .register(move |_: Greet| {
+            let earlier = counter.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if earlier < 2 {
+                    return Err("not yet".into());
+                }
+                Ok(())
+            }
+        })
         .expect("the first handler of this kind");
+    start(&pool, handlers, eager());
+
+    wait_for_stored_jobs(&pool, 0).await;
+    assert_eq!(runs.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn a_job_finally_fails_after_its_last_attempt() {
+    let (logs, _guard) = Logs::capture();
+    let (_database, pool) = database().await;
+    create_fragile(&pool).await;
+    let (mut handlers, mut names) = reporting();
+    let runs = failing::<Fragile>(&mut handlers);
+    start(&pool, handlers, eager());
+
+    let failed = wait_for_final_failure(&pool, "fragile").await;
+
+    assert_eq!(failed.attempts, 3);
+    assert_eq!(failed.last_error, "no \u{fffd} voice");
+    logs.wait_for("a job finally failed").await;
+    let text = logs.text();
+    let entry = text
+        .lines()
+        .find(|line| line.contains("a job finally failed"))
+        .expect("the log entry");
+    for part in ["ERROR", "fragile", "voice"] {
+        assert!(entry.contains(part), "{entry}");
+    }
+
+    // The worker goes on with other jobs, but not with this one.
+    sleep(10 * eager().max_retry_delay).await;
+    create(&pool, &greet("Ada")).await;
+    assert_eq!(next(&mut names).await, "Ada");
+    assert_eq!(runs.load(Ordering::SeqCst), 3);
+    wait_for_stored_jobs(&pool, 1).await;
+}
+
+#[tokio::test]
+async fn a_job_has_10_attempts_by_default() {
+    let (_database, pool) = database().await;
+    create(&pool, &greet("Ada")).await;
+    let mut handlers = Handlers::new();
+    let runs = failing::<Greet>(&mut handlers);
+    start(&pool, handlers, eager());
+
+    wait_for_final_failure(&pool, "greet").await;
+
+    assert_eq!(runs.load(Ordering::SeqCst), 10);
+}
+
+#[tokio::test]
+async fn a_panic_and_an_unreadable_payload_are_failed_attempts() {
+    /// Its handler panics before it returns a future.
+    #[derive(Serialize, Deserialize)]
+    struct Hasty;
+
+    impl Job for Hasty {
+        const KIND: &'static str = "hasty";
+        const MAX_ATTEMPTS: u16 = 3;
+    }
+
+    /// A payload from an older version, which the current one cannot read.
+    #[derive(Serialize, Deserialize)]
+    struct Outdated {
+        size: u32,
+    }
+
+    impl Job for Outdated {
+        const KIND: &'static str = "unreadable";
+        const MAX_ATTEMPTS: u16 = 2;
+    }
+
+    #[derive(Serialize, Deserialize)]
+    struct Current {
+        length: u32,
+    }
+
+    impl Job for Current {
+        const KIND: &'static str = Outdated::KIND;
+    }
+
+    let (_database, pool) = database().await;
+    create_fragile(&pool).await;
+    let mut transaction = pool.begin().await.expect("a transaction");
+    jobs::create(&mut transaction, &Outdated { size: 1 })
+        .await
+        .expect("a job");
+    jobs::create(&mut transaction, &Hasty).await.expect("a job");
+    transaction.commit().await.expect("a commit");
+
+    let (mut handlers, mut names) = reporting();
+    handlers
+        .register(|_: Fragile| async { panic!("dropped it") })
+        .expect("the first handler of this kind");
+    handlers
+        .register(|_: Hasty| -> Ready<Result<(), HandlerError>> { panic!("dropped it") })
+        .expect("the first handler of this kind");
+    handlers
+        .register(|job: Current| async move { Err(format!("read {}", job.length).into()) })
+        .expect("the first handler of this kind");
+    start(&pool, handlers, eager());
+
+    for kind in ["fragile", "hasty"] {
+        let panicked = wait_for_final_failure(&pool, kind).await;
+        assert_eq!(panicked.attempts, 3);
+        assert!(panicked.last_error.contains("dropped it"));
+    }
+    let unreadable = wait_for_final_failure(&pool, "unreadable").await;
+    assert_eq!(unreadable.attempts, 2);
+    assert!(unreadable.last_error.contains("length"));
+    create(&pool, &greet("Ada")).await;
+    assert_eq!(next(&mut names).await, "Ada");
+}
+
+#[tokio::test]
+async fn the_delay_doubles_up_to_one_hour() {
+    #[derive(Serialize, Deserialize)]
+    struct Stubborn;
+
+    impl Job for Stubborn {
+        const KIND: &'static str = "stubborn";
+        const MAX_ATTEMPTS: u16 = 12;
+    }
+
+    let (_database, pool) = database().await;
+    let mut transaction = pool.begin().await.expect("a transaction");
+    jobs::create(&mut transaction, &Stubborn)
+        .await
+        .expect("a job");
+    transaction.commit().await.expect("a commit");
+    let mut handlers = Handlers::new();
+    failing::<Stubborn>(&mut handlers);
+    // The default delays.
     start(&pool, handlers, settings());
 
-    logs.wait_for("no voice").await;
-    assert_eq!(stored_jobs(&pool).await, 1);
+    for (attempts, expected) in (1..).zip([10, 20, 40, 80, 160, 320, 640, 1280, 2560, 3600, 3600]) {
+        let delay = timeout(TIMEOUT, async {
+            loop {
+                let delay = sqlx::query_scalar!(
+                    r#"SELECT extract(epoch FROM run_at - now())::float8 AS "delay!" FROM jobs
+                       WHERE attempts = $1 AND reservation_id IS NULL"#,
+                    attempts
+                )
+                .fetch_optional(&pool)
+                .await
+                .expect("the job should be readable");
+                if let Some(delay) = delay {
+                    return delay;
+                }
+                sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the attempt should fail");
+        let expected = f64::from(expected);
+        assert!(
+            delay <= expected && delay > expected - 5.0,
+            "{delay} seconds after attempt {attempts}"
+        );
+        sqlx::query!("UPDATE jobs SET run_at = now()")
+            .execute(&pool)
+            .await
+            .expect("the job should become due");
+    }
 }
 
 /// Stands between a worker and PostgreSQL, so that a test can interrupt only its own connections.
