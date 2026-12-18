@@ -201,7 +201,7 @@ GitHub Actions, with the same commands as on a developer's machine:
 
 - **Pull request, required:** format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
 - **Pull request, separate job:** browser tests and budgets
-- **Daily:** check for newly published vulnerabilities
+- **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
 - **Version tag:** build the release
 
 ## Deployment

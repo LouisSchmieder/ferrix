@@ -29,3 +29,15 @@ jobs:
       - uses: ./.github/actions/install-cargo-deny
       # `--locked` checks the committed versions and fails if `Cargo.lock` is out of date.
       - run: cargo deny --locked check advisories
+
+  # Fills the cache that pull requests read, and keeps it from expiring after a week without use.
+  sqlx-cli:
+    name: sqlx-cli cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/install-sqlx-cli

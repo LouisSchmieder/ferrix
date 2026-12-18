@@ -1,13 +1,17 @@
 name: Install sqlx-cli
 description: Installs a pinned sqlx-cli after comparing its version with sqlx in Cargo.lock
 
-# sqlx publishes no binaries, so this compiles the tool. Cargo verifies the checksums from the registry.
+# sqlx publishes no binaries, so this compiles the tool, with checksums from the registry verified by Cargo,
+# and caches the result. A pull request can use the caches of `main`, but not those of other pull requests.
+# The daily workflow therefore runs this action on `main`.
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: pin
+      shell: bash
       env:
         VERSION: 0.9.1
+        FEATURES: postgres,rustls
       run: |
         package="$(cargo pkgid sqlx)"
         library="${package##*@}"
@@ -15,4 +19,24 @@ runs:
           echo "::error::sqlx-cli is pinned to ${VERSION}, but Cargo.lock contains sqlx ${library}. Change VERSION in .github/actions/install-sqlx-cli/action.yml and the version in README.md."
           exit 1
         fi
-        cargo install "sqlx-cli@${VERSION}" --locked --no-default-features --features postgres,rustls
+        # A cache key must not contain commas.
+        {
+          echo "version=${VERSION}"
+          echo "features=${FEATURES}"
+          echo "key=sqlx-cli-${VERSION}-${FEATURES//,/-}-${ImageOS}-${RUNNER_ARCH}"
+        } >> "${GITHUB_OUTPUT}"
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/sqlx-cli
+        key: ${{ steps.pin.outputs.key }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ steps.pin.outputs.version }}
+        FEATURES: ${{ steps.pin.outputs.features }}
+      run: |
+        cargo install "sqlx-cli@${VERSION}" --locked --no-default-features --features "${FEATURES}" \
+          --root "${RUNNER_TEMP}/sqlx-cli"
+    - shell: bash
+      run: echo "${RUNNER_TEMP}/sqlx-cli/bin" >> "${GITHUB_PATH}"
