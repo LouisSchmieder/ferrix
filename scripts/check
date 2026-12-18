@@ -103,7 +103,7 @@ run() {
 
 packages=()
 # These files affect every package. `scripts/check` is one of them to show that it works itself.
-if changed '^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.?clippy\.toml|compose\.yaml|\.sqlx/.*|\.cargo/.*|scripts/check)$'; then
+if changed '^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.?clippy\.toml|compose\.yaml|\.sqlx/.*|\.(cargo|config)/.*|scripts/check)$'; then
   packages=(--workspace)
 else
   names="$(affected_packages)" || exit 1
@@ -117,7 +117,10 @@ changed '(^|/)Cargo\.toml$|^Cargo\.lock$|^deny\.toml$' && run 'dependencies' car
 if ((${#packages[@]})); then
   echo "packages: ${packages[*]}"
   run 'clippy' cargo clippy "${packages[@]}" --all-targets -- -D warnings
-  run 'tests' cargo test "${packages[@]}"
+  # A package without tests is not an error.
+  run 'tests' cargo nextest run --no-tests=pass "${packages[@]}"
+  # nextest does not run them. The whole workspace, because Cargo rejects a package without a library.
+  run 'doc tests' cargo test --workspace --doc
   if [[ " ${packages[*]} " =~ \ (--workspace|ferrix-types)\  ]]; then
     run 'WASM build' cargo build --package ferrix-types --target wasm32-unknown-unknown
   fi

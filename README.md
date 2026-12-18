@@ -42,17 +42,30 @@ curl -i http://127.0.0.1:3000/-/health
 
 ## Test
 
-The tests need PostgreSQL 18. The Compose file starts one that is reachable only from your machine:
+The tests run with [cargo-nextest](https://nexte.st/), in the version pinned in `.github/actions/install-cargo-nextest/action.yml`, and need PostgreSQL 18. The Compose file starts one that is reachable only from your machine:
 
 ```sh
 docker compose up --detach --wait
-cargo test
+cargo nextest run
 ```
 
-Each database test creates its own database and removes it afterwards. To use another PostgreSQL, set `FERRIX_TEST_DATABASE_URL` to a user that may create databases:
+A test that runs for 30 seconds is ended and reported as failed. `.config/nextest.toml` contains this limit; plain `cargo test` has none. nextest does not run doc tests, so they need a command of their own:
 
 ```sh
-FERRIX_TEST_DATABASE_URL=postgres://user:password@localhost:5432/postgres cargo test
+cargo test --workspace --doc
+```
+
+Each database test creates its own database and removes it afterwards. A test that is ended leaves its database behind. While no tests are running, this removes all such databases:
+
+```sh
+echo "SELECT format('DROP DATABASE %I', datname) FROM pg_database WHERE starts_with(datname, 'ferrix_test_') \gexec" |
+  docker compose exec -T postgres psql --username=ferrix
+```
+
+To use another PostgreSQL, set `FERRIX_TEST_DATABASE_URL` to a user that may create databases:
+
+```sh
+FERRIX_TEST_DATABASE_URL=postgres://user:password@localhost:5432/postgres cargo nextest run
 ```
 
 Before a commit, this runs the checks that the changes on your branch affect, with the tests of the changed crates and of those that depend on them:
