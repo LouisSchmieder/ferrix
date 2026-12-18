@@ -45,7 +45,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-Dependencies are checked with [cargo-deny](https://github.com/EmbarkStudios/cargo-deny):
+Dependencies are checked with [cargo-deny](https://github.com/EmbarkStudios/cargo-deny), in the version pinned in `.github/actions/install-cargo-deny/action.yml`:
 
 ```sh
 cargo deny --locked check

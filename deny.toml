@@ -4,8 +4,9 @@
 all-features = true
 
 [advisories]
-# Vulnerabilities always fail. An unmaintained crate fails only if Ferrix depends on it directly,
-# because only then can we replace it ourselves.
+# Vulnerabilities always fail, and so do unsound crates, at any depth. An unmaintained crate fails
+# only if Ferrix depends on it directly, because only then can we replace it ourselves.
+unsound = "all"
 unmaintained = "workspace"
 yanked = "deny"
 
