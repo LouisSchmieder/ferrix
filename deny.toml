@@ -1,0 +1,32 @@
+# Dependency rules, checked by `cargo deny --locked check`.
+
+[graph]
+all-features = true
+
+[advisories]
+# Vulnerabilities always fail, and so do unsound crates, at any depth. An unmaintained crate fails
+# only if Ferrix depends on it directly, because only then can we replace it ourselves.
+unsound = "all"
+unmaintained = "workspace"
+yanked = "deny"
+
+[licenses]
+# Test dependencies follow the same rules.
+include-dev = true
+# Only licenses that are compatible with Apache-2.0 and that a dependency needs.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "MIT",
+    "Unicode-3.0",
+]
+
+[bans]
+wildcards = "deny"
+# Workspace crates depend on each other by path, without a version.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

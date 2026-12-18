@@ -1,0 +1,31 @@
+name: Daily
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  advisories:
+    name: Advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Without a name, this installs what `rust-toolchain.toml` asks for.
+      - run: rustup toolchain install
+      - uses: ./.github/actions/install-cargo-deny
+      # `--locked` checks the committed versions and fails if `Cargo.lock` is out of date.
+      - run: cargo deny --locked check advisories

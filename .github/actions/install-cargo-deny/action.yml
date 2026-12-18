@@ -1,0 +1,20 @@
+name: Install cargo-deny
+description: Installs a pinned cargo-deny release after verifying its checksum
+
+# The official action downloads its binary without a checksum, so pinning that action would not pin the tool.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 0.22.3
+        SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+      run: |
+        name="cargo-deny-${VERSION}-x86_64-unknown-linux-musl"
+        directory="$(mktemp -d "${RUNNER_TEMP}/cargo-deny.XXXXXX")"
+        cd "${directory}"
+        curl --fail --silent --show-error --location --retry 3 --output "${name}.tar.gz" \
+          "https://github.com/EmbarkStudios/cargo-deny/releases/download/${VERSION}/${name}.tar.gz"
+        echo "${SHA256}  ${name}.tar.gz" | sha256sum --check
+        tar --extract --gzip --file "${name}.tar.gz"
+        echo "${directory}/${name}" >> "${GITHUB_PATH}"
