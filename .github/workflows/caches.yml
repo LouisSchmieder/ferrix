@@ -59,7 +59,7 @@ jobs:
           # The assets in `target/site` must not reach the next build, which would measure and embed them.
           - name: release
             build: |
-              cargo leptos build --release
+              cargo leptos build --release --precompress
               cargo test --release --package ferrix-server --no-run
             clean: |
               cargo clean --workspace --release
