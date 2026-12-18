@@ -191,13 +191,15 @@ Tests run against real components instead of mocks.
 | Browser | Sign in, open, comment on and merge a merge request | Playwright, CI only |
 | Budgets | WASM size (fails the check), idle memory (reported only) | CI only |
 
-`cargo test` runs everything except the last two. It needs `git` and PostgreSQL, the latter started through Docker Compose. A missing database is a failure with instructions, never a skipped test. The target is under two minutes for a full run.
+`cargo nextest run` runs everything except the last two and the doc tests, which `cargo test --workspace --doc` runs. It needs `git` and PostgreSQL, the latter started through Docker Compose. A missing database is a failure with instructions, never a skipped test. The target is under two minutes for a full run.
+
+A test that runs for 30 seconds is ended and fails under its name. The limit is in `.config/nextest.toml` and applies to every `cargo nextest run`, locally and in CI. Doc tests have none.
 
 ## Continuous integration
 
 GitHub Actions, with the same commands as on a developer's machine:
 
-- **Pull request, required:** format, clippy, no silenced Clippy lints, `cargo test`, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
+- **Pull request, required:** format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
 - **Pull request, separate job:** browser tests and budgets
 - **Daily:** check for newly published vulnerabilities
 - **Version tag:** build the release

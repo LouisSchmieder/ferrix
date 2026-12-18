@@ -1,0 +1,19 @@
+# The oldest accepted version. CI installs exactly the one in
+# `.github/actions/install-cargo-nextest/action.yml`; raise both together.
+nextest-version = { required = "0.9.154" }
+
+[profile.default]
+# Reports a test as slow after 15 seconds and ends it as failed after 30. Tests normally take a few
+# seconds at most.
+slow-timeout = { period = "15s", terminate-after = 2 }
+# One run names every test that fails or hangs.
+fail-fast = false
+
+# A test opens up to about 4 connections, and PostgreSQL allows 100 by default. The limit leaves
+# room for runs in several worktrees. With fewer cores, fewer tests run at once.
+[test-groups]
+postgresql = { max-threads = 8 }
+
+[[profile.default.overrides]]
+filter = "all()"
+test-group = "postgresql"

@@ -47,8 +47,11 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - uses: ./.github/actions/install-cargo-nextest
       - run: docker compose up --detach --wait
-      - run: cargo test
+      - run: cargo nextest run
+      # nextest does not run doc tests.
+      - run: cargo test --workspace --doc
 
   sqlx-metadata:
     name: sqlx metadata
