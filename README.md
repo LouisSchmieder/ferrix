@@ -45,6 +45,12 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 ```
 
+Dependencies are checked with [cargo-deny](https://github.com/EmbarkStudios/cargo-deny):
+
+```sh
+cargo deny --locked check
+```
+
 ## Documentation
 
 - [Vision](docs/vision.md): why Ferrix exists, who it is for and what v1 contains
