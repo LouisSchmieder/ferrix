@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Compares the highlighters, strictly one step after another: clean builds, binary size, time and
+# server memory. Writes results/highlighter-*. Set PIN as for measure/all. About 15 minutes.
+# NAMES limits the run to some highlighters and adds their rows to the existing tables.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+read -ra all <<< "${NAMES:-none syntect-onig syntect-fancy arborium-few arborium-common arborium-all}"
+pin=${PIN:-}
+features() { [[ $1 == none ]] && echo ssr || echo "ssr,$1"; }
+
+cargo fetch --locked
+builds=results/highlighter-builds.tsv
+[[ -n ${NAMES:-} ]] || printf 'run\thighlighter\twall_s\tuser_s\tsystem_s\tload_before\n' > "$builds"
+export LC_ALL=C
+TIMEFORMAT=$'%R\t%U\t%S'
+for run in 1 2 3; do
+  for name in "${all[@]}"; do
+    rm -rf "target/highlighter/$name"
+    load=$(cut -d' ' -f1 /proc/loadavg)
+    seconds=$( { time $pin cargo build --release --locked --offline --features "$(features "$name")" \
+      --bin islands-diff --target-dir "target/highlighter/$name" > "target/build-$name.log" 2>&1; } 2>&1)
+    printf '%s\t%s\t%s\t%s\n' "$run" "$name" "$seconds" "$load" | tee -a "$builds"
+  done
+done
+
+sizes=results/highlighter-sizes.tsv
+[[ -n ${NAMES:-} ]] || printf 'highlighter\tbytes\tstripped_bytes\n' > "$sizes"
+for name in "${all[@]}"; do
+  binary=target/highlighter/$name/release/islands-diff
+  strip -o target/stripped "$binary"
+  printf '%s\t%s\t%s\n' "$name" "$(stat -c %s "$binary")" "$(stat -c %s target/stripped)" | tee -a "$sizes"
+  $pin cargo build --release --locked --offline --features "$(features "$name")" \
+    --bin bench-highlight --target-dir "target/highlighter/$name" 2> /dev/null
+done
+
+for name in "${all[@]}"; do
+  # One run takes a minute with fancy-regex.
+  [[ $name == syntect-fancy ]] && runs=1 || runs=5
+  $pin "target/highlighter/$name/release/bench-highlight" $runs > "results/highlighter-time-$name.json"
+  echo "timed $name"
+done
+
+for name in "${all[@]}"; do
+  [[ $name == syntect-fancy ]] && continue
+  SERVER=target/highlighter/$name/release/islands-diff LABEL=highlighter-$name \
+    $pin node measure/server.mjs '/b/multi?lazy' '/b/single?lazy'
+done
+cat /proc/loadavg

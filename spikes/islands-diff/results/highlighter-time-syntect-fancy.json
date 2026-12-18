@@ -1,0 +1,100 @@
+{
+  "highlighter": "syntect-fancy",
+  "load_ms": 1.567458,
+  "diffs": {
+    "multi": {
+      "first_ms": 9993.80929,
+      "runs_ms": [
+        9563.225953
+      ],
+      "slowest_file_ms": 347.81695,
+      "slowest_file": "crates/tauri-runtime-wry/src/lib.rs",
+      "html_bytes": 8653595,
+      "languages": {
+        "js": {
+          "files": 15,
+          "bytes": 41035,
+          "lines": 1424,
+          "code_lines": 1330,
+          "coloured_lines": 917,
+          "tokens": 2573,
+          "median_ms": 117.82394599999999
+        },
+        "kt": {
+          "files": 2,
+          "bytes": 366,
+          "lines": 14,
+          "code_lines": 11,
+          "coloured_lines": 7,
+          "tokens": 15,
+          "median_ms": 0.6930689999999999
+        },
+        "rs": {
+          "files": 266,
+          "bytes": 3964213,
+          "lines": 128812,
+          "code_lines": 115462,
+          "coloured_lines": 80911,
+          "tokens": 219485,
+          "median_ms": 7913.539889
+        },
+        "swift": {
+          "files": 2,
+          "bytes": 4027,
+          "lines": 163,
+          "code_lines": 127,
+          "coloured_lines": 93,
+          "tokens": 268,
+          "median_ms": 8.164201
+        },
+        "toml": {
+          "files": 30,
+          "bytes": 52528,
+          "lines": 1882,
+          "code_lines": 1712,
+          "coloured_lines": 1509,
+          "tokens": 7147,
+          "median_ms": 19.60354899999999
+        },
+        "ts": {
+          "files": 30,
+          "bytes": 381486,
+          "lines": 13533,
+          "code_lines": 12717,
+          "coloured_lines": 10671,
+          "tokens": 25086,
+          "median_ms": 1350.1509849999995
+        },
+        "yml": {
+          "files": 14,
+          "bytes": 70928,
+          "lines": 2082,
+          "code_lines": 1926,
+          "coloured_lines": 1906,
+          "tokens": 3705,
+          "median_ms": 151.17778800000002
+        }
+      }
+    },
+    "single": {
+      "first_ms": 57051.035328,
+      "runs_ms": [
+        56753.403271
+      ],
+      "slowest_file_ms": 29412.135699,
+      "slowest_file": "src/compiler/checker.ts",
+      "html_bytes": 9678269,
+      "languages": {
+        "ts": {
+          "files": 2,
+          "bytes": 6042786,
+          "lines": 104321,
+          "code_lines": 96729,
+          "coloured_lines": 72718,
+          "tokens": 233998,
+          "median_ms": 56748.508976
+        }
+      }
+    }
+  }
+}

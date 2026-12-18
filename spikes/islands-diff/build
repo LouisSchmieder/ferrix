@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Builds the server and one WASM bundle per variant into site/pkg.
+# HIGHLIGHTER is the feature of the highlighter, syntect-onig by default.
 # Needs wasm-bindgen 0.2.129 (WASM_BINDGEN) and `npm ci` in measure/ for wasm-opt.
 set -euo pipefail
 cd "$(dirname "$0")"
 bindgen=${WASM_BINDGEN:-$HOME/.cache/cargo-leptos/wasm-bindgen-0.2.129/wasm-bindgen-0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl/wasm-bindgen}
 rm -rf site
 mkdir -p site/pkg
-cargo build --release --features ssr --bin islands-diff &
+cargo build --release --features "ssr,${HIGHLIGHTER:-syntect-onig}" --bin islands-diff &
 for variant in a b; do
   cargo build --lib --profile wasm-release --target wasm32-unknown-unknown \
     --features "hydrate,variant-$variant" --target-dir target/wasm

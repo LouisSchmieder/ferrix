@@ -1,0 +1,50 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+== syntect-onig: 48 crates
+      1 advisories ok, bans ok, licenses ok, sources ok
+      1    │      ━━━ unmatched license allowance
+      1    │      ━━━━━━━━━━━━ unmatched license allowance
+      2 warning[license-not-encountered]: license was not encountered
+== syntect-fancy: 46 crates
+      1 advisories ok, bans ok, licenses ok, sources ok
+      1    │      ━━━ unmatched license allowance
+      1    │      ━━━━━━━━━━━━ unmatched license allowance
+      2 warning[license-not-encountered]: license was not encountered
+== arborium-few: 23 crates
+      1 advisories ok, bans ok, licenses ok, sources ok
+      1    │      ━━━ unmatched license allowance
+      1    │      ━━━━ unmatched license allowance
+      1    │      ━━━━━━━━━━━ unmatched license allowance
+      1    │      ━━━━━━━━━━━━ unmatched license allowance
+      4 warning[license-not-encountered]: license was not encountered
+== arborium-common: 50 crates
+      1 advisories ok, bans ok, licenses ok, sources ok
+      1    │      ━━━ unmatched license allowance
+      1    │      ━━━━ unmatched license allowance
+      1    │      ━━━━━━━━━━━ unmatched license allowance
+      1    │      ━━━━━━━━━━━━ unmatched license allowance
+      4 warning[license-not-encountered]: license was not encountered
+== arborium-all: 127 crates
+      2    │            ━━━━━━━
+      2    │            ━━━━━━━━━
+      1    │            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      1 50 │ license = "Apache-2.0 WITH LLVM-exception"
+      2 50 │ license = "GPL-3.0"
+      1 50 │ license = "MPL-2.0"
+      2 50 │ license = "Unlicense"
+      1 advisories ok, bans ok, licenses FAILED, sources ok
+      1    ├ arborium-clojure v2.18.2
+      1    ├ arborium-fish v2.18.2
+      1    ├ arborium-nginx v2.18.2
+      1    ├ arborium-nginx v2.18.2 (*)
+      1    ├ arborium-uiua v2.18.2
+      1    ├ arborium-wit v2.18.2
+      5 error[rejected]: failed to satisfy license requirements
+      1    ├ GPL-3.0 - GNU General Public License v3.0 only:
+      5    │            rejected: license is not explicitly allowed
+      1    │      ━━━━ unmatched license allowance
+      1    │      ━━━━━━━━━━━ unmatched license allowance
+      1    │      ━━━━━━━━━━━━ unmatched license allowance
+      3 warning[license-not-encountered]: license was not encountered
+      1 warning[parse-error]: error parsing SPDX license expression

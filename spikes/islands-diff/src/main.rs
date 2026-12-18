@@ -19,6 +19,7 @@ use axum::{
 use islands_diff::{
     app::{Variant, page},
     diff::{self, File},
+    highlight,
 };
 use similar::ChangeTag;
 use tower_http::services::ServeDir;
@@ -28,7 +29,7 @@ type Cache = Arc<Mutex<HashMap<String, Arc<Vec<File>>>>>;
 #[tokio::main]
 async fn main() {
     any_spawner::Executor::init_tokio().unwrap();
-    diff::load_syntaxes();
+    highlight::load();
     let app = Router::new()
         .route("/{variant}/{data}", get(show))
         .nest_service("/pkg", ServeDir::new("site/pkg"))

@@ -1,19 +1,15 @@
 //! Reads two directories, computes their diff and highlights it.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    sync::{LazyLock, Mutex},
     time::{Duration, Instant},
 };
 
 use similar::{Algorithm, ChangeTag, TextDiff};
-use syntect::{
-    easy::HighlightLines,
-    highlighting::{Color, FontStyle, Theme},
-    parsing::SyntaxSet,
-};
+
+use crate::highlight::highlight;
 
 pub struct File {
     pub path: String,
@@ -26,34 +22,6 @@ pub struct Line {
     pub new: Option<u32>,
     /// Escaped code with highlighting.
     pub html: String,
-}
-
-static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
-static THEME: LazyLock<Theme> = LazyLock::new(|| {
-    two_face::theme::extra()
-        .get(two_face::theme::EmbeddedThemeName::InspiredGithub)
-        .clone()
-});
-
-/// Short class names instead of inline styles, as a real page would use them.
-static CLASSES: LazyLock<Mutex<HashMap<(Color, FontStyle), usize>>> =
-    LazyLock::new(Default::default);
-
-pub fn load_syntaxes() {
-    LazyLock::force(&SYNTAXES);
-    LazyLock::force(&THEME);
-}
-
-pub fn css() -> String {
-    CLASSES
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|((color, font), id)| {
-            let bold = if font.contains(FontStyle::BOLD) { ";font-weight:bold" } else { "" };
-            format!(".t{id}{{color:#{:02x}{:02x}{:02x}{bold}}}", color.r, color.g, color.b)
-        })
-        .collect()
 }
 
 pub fn compute(dir: &Path) -> Vec<File> {
@@ -99,55 +67,13 @@ pub fn compute(dir: &Path) -> Vec<File> {
     files
 }
 
-fn collect(root: &Path, dir: &Path, paths: &mut BTreeSet<PathBuf>) {
+pub fn collect(root: &Path, dir: &Path, paths: &mut BTreeSet<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
             collect(root, &path, paths);
         } else {
             paths.insert(path.strip_prefix(root).unwrap().to_owned());
-        }
-    }
-}
-
-/// The whole file is highlighted, because the state at a line depends on all lines above it.
-fn highlight(path: &Path, text: &str) -> Vec<String> {
-    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
-    let syntax = SYNTAXES
-        .find_syntax_by_extension(extension)
-        .unwrap_or_else(|| SYNTAXES.find_syntax_plain_text());
-    let mut highlighter = HighlightLines::new(syntax, &THEME);
-    let default = THEME.settings.foreground;
-
-    text.split_inclusive('\n')
-        .map(|line| {
-            let mut html = String::with_capacity(line.len() * 2);
-            for (style, token) in highlighter.highlight_line(line, &SYNTAXES).unwrap() {
-                let token = token.trim_end_matches(['\n', '\r']);
-                let plain = Some(style.foreground) == default && style.font_style.is_empty();
-                if plain || token.trim().is_empty() {
-                    escape(token, &mut html);
-                } else {
-                    let mut classes = CLASSES.lock().unwrap();
-                    let next = classes.len();
-                    let id = *classes.entry((style.foreground, style.font_style)).or_insert(next);
-                    html.push_str(&format!("<b class=t{id}>"));
-                    escape(token, &mut html);
-                    html.push_str("</b>");
-                }
-            }
-            html
-        })
-        .collect()
-}
-
-fn escape(text: &str, html: &mut String) {
-    for char in text.chars() {
-        match char {
-            '<' => html.push_str("&lt;"),
-            '>' => html.push_str("&gt;"),
-            '&' => html.push_str("&amp;"),
-            char => html.push(char),
         }
     }
 }

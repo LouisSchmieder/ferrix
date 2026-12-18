@@ -84,7 +84,7 @@ mod page {
     use similar::ChangeTag;
 
     use super::{DiffComments, LineComment};
-    use crate::diff::{self, File, Line};
+    use crate::diff::{File, Line};
 
     #[derive(Clone, Copy, PartialEq)]
     pub enum Variant {
@@ -114,7 +114,7 @@ mod page {
                     <meta charset="utf-8"/>
                     <link rel="icon" href="data:,"/>
                     <title>"Islands spike"</title>
-                    <style>{format!("{CSS}{}{lazy_css}", diff::css())}</style>
+                    <style>{format!("{CSS}{}{lazy_css}", crate::highlight::css())}</style>
                     <HydrationScripts options islands=true/>
                 </head>
                 <body>

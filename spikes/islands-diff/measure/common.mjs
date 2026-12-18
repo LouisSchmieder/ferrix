@@ -6,7 +6,7 @@ export const root = fileURLToPath(new URL("..", import.meta.url));
 export const origin = "http://127.0.0.1:3074";
 
 export async function startServer() {
-  const server = spawn("target/release/islands-diff", { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
+  const server = spawn(process.env.SERVER ?? "target/release/islands-diff", { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
   server.lines = "";
   server.stdout.on("data", (data) => (server.lines += data));
   while (!server.lines.includes("listening")) {

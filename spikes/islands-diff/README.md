@@ -7,6 +7,17 @@ Throwaway code that measures Leptos islands with a diff of 10,000 changed lines.
 - `./build` builds the server and one WASM bundle per variant; run `npm ci` in `measure/` first.
 - `measure/all` runs all measurements, `measure/every-line.mjs` opens a comment box on every line.
 
+## Highlighters (#75)
+
+The server and `bench-highlight` are built with one highlighter each, chosen by a feature: `syntect-onig`, `syntect-fancy`, `arborium-few` (languages of the test files), `arborium-common` (34 languages) or `arborium-all`. Without one, the code is only escaped.
+
+- `measure/highlighters` measures clean builds, binary size, time and server memory.
+- `./check-licenses` checks each highlighter against the `deny.toml` of Ferrix.
+- `results/highlighter-grammar-licenses.tsv` compares the license each `arborium` grammar declares with the one GitHub detects upstream; `?` means the source is not on GitHub.
+- `arborium-common` was measured right after the others, in a run of its own.
+
+## Test files
+
 `testdata/` is created by `./fetch-testdata`. Git stores it with LF; `checker.ts` has CRLF upstream, which changes neither the diff nor the HTML:
 
 | Diff | Source | License |

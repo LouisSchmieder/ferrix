@@ -1,4 +1,4 @@
-# Throwaway measurement for issue #74. Not part of the Ferrix workspace.
+# Throwaway measurement for issues #74 and #75. Not part of the Ferrix workspace.
 [workspace]
 
 [package]
@@ -15,10 +15,15 @@ crate-type = ["cdylib", "rlib"]
 name = "islands-diff"
 required-features = ["ssr"]
 
+[[bin]]
+name = "bench-highlight"
+required-features = ["ssr"]
+
 [dependencies]
 leptos = { version = "=0.8.23", features = ["islands"] }
 wasm-bindgen = "=0.2.129"
 serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
 web-sys = { version = "0.3", features = ["Element", "HtmlElement", "HtmlTextAreaElement", "MouseEvent", "DomTokenList", "Document"] }
 
 any_spawner = { version = "0.3", features = ["tokio"], optional = true }
@@ -27,8 +32,10 @@ axum = { version = "0.8", optional = true }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"], optional = true }
 tower-http = { version = "0.6", features = ["fs"], optional = true }
 similar = { version = "3", optional = true }
-syntect = { version = "5.3", default-features = false, features = ["default-onig"], optional = true }
-two-face = { version = "0.5.3", default-features = false, features = ["syntect-onig"], optional = true }
+syntect = { version = "5.3", default-features = false, features = ["parsing"], optional = true }
+two-face = { version = "0.5.3", default-features = false, optional = true }
+arborium = { version = "=2.18.2", default-features = false, optional = true }
+arborium-highlight = { version = "=2.18.2", optional = true }
 
 [features]
 # The WASM build gets exactly one variant, so that its size can be recorded.
@@ -41,13 +48,60 @@ ssr = [
   "dep:any_spawner",
   "dep:axum",
   "dep:leptos_axum",
+  "dep:serde_json",
   "dep:similar",
-  "dep:syntect",
   "dep:tokio",
   "dep:tower-http",
-  "dep:two-face",
   "leptos/ssr",
 ]
+
+# At most one highlighter; none is the baseline, which only escapes the code.
+syntect-onig = ["dep:syntect", "dep:two-face", "syntect/default-onig", "two-face/syntect-onig"]
+syntect-fancy = ["dep:syntect", "dep:two-face", "syntect/default-fancy", "two-face/syntect-fancy"]
+# The languages of the test files only.
+arborium-few = [
+  "dep:arborium",
+  "dep:arborium-highlight",
+  "arborium/lang-javascript",
+  "arborium/lang-kotlin",
+  "arborium/lang-rust",
+  "arborium/lang-swift",
+  "arborium/lang-toml",
+  "arborium/lang-typescript",
+  "arborium/lang-yaml",
+]
+# 34 languages that a Git platform would hardly leave out.
+arborium-common = [
+  "arborium-few",
+  "arborium/lang-bash",
+  "arborium/lang-c",
+  "arborium/lang-c-sharp",
+  "arborium/lang-cpp",
+  "arborium/lang-css",
+  "arborium/lang-diff",
+  "arborium/lang-dockerfile",
+  "arborium/lang-go",
+  "arborium/lang-graphql",
+  "arborium/lang-hcl",
+  "arborium/lang-html",
+  "arborium/lang-ini",
+  "arborium/lang-java",
+  "arborium/lang-json",
+  "arborium/lang-lua",
+  "arborium/lang-make",
+  "arborium/lang-markdown",
+  "arborium/lang-php",
+  "arborium/lang-powershell",
+  "arborium/lang-proto",
+  "arborium/lang-python",
+  "arborium/lang-ruby",
+  "arborium/lang-scala",
+  "arborium/lang-scss",
+  "arborium/lang-sql",
+  "arborium/lang-tsx",
+  "arborium/lang-xml",
+]
+arborium-all = ["arborium-few", "arborium/all-languages"]
 
 [profile.wasm-release]
 inherits = "release"
