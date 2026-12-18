@@ -44,8 +44,13 @@ const URL_PARAMETERS: [&str; 18] = [
 pub enum Error {
     #[error("the address of the database is not valid: {0}")]
     Address(sqlx::Error),
-    #[error("the address of the database contains the unknown parameter {0:?}")]
-    UnknownParameter(String),
+    // Without the name: after an unescaped `?` or `&`, it is a part of the password.
+    #[error(
+        "the address of the database contains an unknown parameter; special characters in the \
+         password must be percent-encoded, and the known parameters are {}",
+        URL_PARAMETERS.join(", ")
+    )]
+    UnknownParameter,
     #[error("cannot connect to the database: {0}")]
     Connection(sqlx::Error),
     #[error("cannot connect to the database: no answer within {} seconds", CONNECT_TIMEOUT.as_secs())]
@@ -89,7 +94,7 @@ fn parse(url: &str) -> Result<PgConnectOptions, Error> {
         // `options[name]=value` passes a single setting.
         let known = URL_PARAMETERS.contains(&&*name) || name.starts_with("options[");
         if !known {
-            return Err(Error::UnknownParameter(name.into_owned()));
+            return Err(Error::UnknownParameter);
         }
     }
     PgConnectOptions::from_str(url).map_err(Error::Address)

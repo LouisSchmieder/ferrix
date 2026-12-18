@@ -199,13 +199,20 @@ fn an_unreachable_database_stops_the_start() {
 }
 
 #[test]
-fn an_unknown_connection_parameter_is_named_without_its_value() {
-    let message = failed_start(ferrix().env(
-        "FERRIX_DATABASE_URL",
+fn an_unknown_connection_parameter_stops_the_start_without_revealing_the_password() {
+    // `failed_start` checks that `secret` does not appear. In all but the first address, it is a
+    // part of the password that follows a character that should have been escaped.
+    for address in [
         "postgres://ferrix@127.0.0.1/ferrix?sslpassword=secret",
-    ));
+        "postgres://ferrix:12?secret@127.0.0.1:5432/ferrix",
+        "postgres://ferrix:p@ss?secret@127.0.0.1:5432/ferrix",
+        "postgres://ferrix@127.0.0.1/ferrix?password=a&secret",
+    ] {
+        let message = failed_start(ferrix().env("FERRIX_DATABASE_URL", address));
 
-    assert!(message.contains("sslpassword"), "{message}");
+        assert!(message.contains("unknown parameter"), "{message}");
+        assert!(message.contains("percent-encoded"), "{message}");
+    }
 }
 
 #[test]

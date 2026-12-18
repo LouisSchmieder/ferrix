@@ -6,6 +6,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
 use tokio::net::TcpListener;
+use tokio::runtime::Runtime;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
 use tracing::{Level, error, info};
 
@@ -23,6 +24,8 @@ enum ServerError {
     // Without the value, which may contain a password.
     #[error("{0} is not valid Unicode")]
     NotUnicode(&'static str),
+    #[error("cannot start the async runtime: {0}")]
+    Runtime(io::Error),
     #[error(transparent)]
     Database(#[from] ferrix_db::Error),
     #[error("cannot listen on {address:?}: {source}")]
@@ -31,13 +34,20 @@ enum ServerError {
     Serve(io::Error),
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     if let Err(error) = tracing_subscriber::fmt().json().try_init() {
         let _ = writeln!(io::stderr(), "cannot set up logging: {error}");
         return ExitCode::FAILURE;
     }
-    match run().await {
+    let result = Runtime::new()
+        .map_err(ServerError::Runtime)
+        .and_then(|runtime| {
+            let result = runtime.block_on(run());
+            // Dropping the runtime would wait for a name lookup that is still running.
+            runtime.shutdown_background();
+            result
+        });
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             error!("{error}");

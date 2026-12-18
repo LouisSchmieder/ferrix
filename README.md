@@ -24,7 +24,9 @@ export FERRIX_DATABASE_URL=postgres://ferrix:ferrix@127.0.0.1:5432/ferrix
 cargo run
 ```
 
-Connections use TLS if the database offers it, without checking the certificate. For a database on another machine, add `?sslmode=verify-full` to the address. The certificate is then checked against the authorities the system trusts, or against the file given with `&sslrootcert=/path/to/ca.pem`.
+Connections use TLS if the database offers it, without checking the certificate. For a database on another machine, add `?sslmode=verify-full` to the address. The certificate is then checked against the authorities the system trusts; `&sslrootcert=/path/to/ca.pem` adds one of your own. Other modes than `verify-ca` and `verify-full` do not check it.
+
+Special characters in the password must be percent-encoded, such as `%3F` for `?`.
 
 Ferrix listens on `127.0.0.1:3000`. Set `FERRIX_LISTEN_ADDRESS` to change that:
 
