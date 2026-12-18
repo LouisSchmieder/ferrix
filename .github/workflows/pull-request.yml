@@ -35,6 +35,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - uses: ./.github/actions/restore-dependencies
+        with:
+          name: check
       - run: scripts/check-silenced-lints
       - run: cargo clippy --all-targets -- -D warnings
 
@@ -47,6 +50,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - uses: ./.github/actions/restore-dependencies
+        with:
+          name: tests
       - uses: ./.github/actions/install-cargo-nextest
       - run: docker compose up --detach --wait
       - run: cargo nextest run
@@ -62,6 +68,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - uses: ./.github/actions/restore-dependencies
+        with:
+          name: check
       - uses: ./.github/actions/install-sqlx-cli
       - run: docker compose up --detach --wait
       - name: Compare the metadata with the migrated schema
@@ -87,6 +96,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - uses: ./.github/actions/restore-dependencies
+        with:
+          name: wasm
       - run: >-
           cargo build --package ferrix-types --package ferrix-web
           --features ferrix-web/hydrate --target wasm32-unknown-unknown
@@ -100,6 +112,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - uses: ./.github/actions/restore-dependencies
+        with:
+          name: release
       - uses: ./.github/actions/install-cargo-leptos
       - uses: ./.github/actions/install-cargo-nextest
       - run: docker compose up --detach --wait

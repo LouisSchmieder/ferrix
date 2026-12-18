@@ -1,0 +1,50 @@
+name: Restore dependencies
+description: Restores downloaded crates and compiled dependencies that `.github/workflows/caches.yml` stored
+
+# Pull requests only read these caches, so that they do not use up the storage. Outdated or missing dependencies only
+# cost time: Cargo compares version, features, profile and compiler of each one and compiles what does not match.
+inputs:
+  name:
+    description: A `name` from the matrix in `.github/workflows/caches.yml`
+    required: true
+  lookup-only:
+    description: Whether to only check if the cache exists
+    default: "false"
+outputs:
+  hit:
+    description: Whether there is a cache for exactly these dependencies
+    value: ${{ steps.cache.outputs.cache-hit }}
+  key:
+    description: The key to store the cache under
+    value: ${{ steps.cache.outputs.cache-primary-key }}
+  path:
+    description: The paths to store
+    value: ${{ steps.location.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: location
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        rust="$(rustc --version | cut --delimiter=' ' --fields=2)"
+        {
+          echo "prefix=dependencies-${NAME}-${ImageOS}-${RUNNER_ARCH}-${rust}-"
+          echo "path<<END"
+          echo "~/.cargo/registry/index"
+          echo "~/.cargo/registry/cache"
+          echo "target"
+          echo "END"
+        } >> "${GITHUB_OUTPUT}"
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.location.outputs.path }}
+        # The files that decide what is compiled and how. `paths` in `.github/workflows/caches.yml` lists the same.
+        key: "${{ steps.location.outputs.prefix }}${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/*/Cargo.toml',
+          'rust-toolchain.toml', '.cargo/config.toml', '.github/actions/restore-dependencies/action.yml',
+          '.github/workflows/caches.yml') }}"
+        # After a change to these files, the latest cache still contains the dependencies that stayed the same.
+        restore-keys: ${{ steps.location.outputs.prefix }}
+        lookup-only: ${{ inputs.lookup-only }}
