@@ -1,0 +1,27 @@
+# PostgreSQL for development and CI, reachable only from the local machine.
+# Not meant for installations: the password is public.
+name: ferrix-dev
+
+services:
+  postgres:
+    image: docker.io/library/postgres:18
+    # Creating a database per test is many times faster without waiting for the disk. A crash of the
+    # machine can damage the data, which is acceptable for development only.
+    command: ["postgres", "-c", "fsync=off"]
+    environment:
+      POSTGRES_USER: ferrix
+      POSTGRES_PASSWORD: ferrix
+      POSTGRES_DB: ferrix
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the temporary server during initialisation listens only on a socket.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=ferrix"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  postgres:

@@ -16,7 +16,7 @@ cargo test
 
 When `Cargo.lock` changes, also run `cargo deny --locked check`.
 
-`cargo test` needs `git` and a running PostgreSQL. If the database is missing, start it; report tests you could not run.
+`cargo test` needs `git` and a running PostgreSQL. If the database is missing, start it with `docker compose up --detach --wait`; report tests you could not run.
 
 ## Read first
 

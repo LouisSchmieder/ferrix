@@ -34,8 +34,17 @@ curl -i http://127.0.0.1:3000/-/health
 
 ## Test
 
+The tests need PostgreSQL 18. With Docker and its Compose plugin, this starts one that is reachable only from your machine:
+
 ```sh
+docker compose up --detach --wait
 cargo test
+```
+
+Each database test creates its own database and removes it afterwards. To use another PostgreSQL, set `FERRIX_TEST_DATABASE_URL` to a user that may create databases:
+
+```sh
+FERRIX_TEST_DATABASE_URL=postgres://user:password@localhost:5432/postgres cargo test
 ```
 
 Formatting and lints are checked separately:
