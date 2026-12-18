@@ -1,0 +1,57 @@
+# Ferrix
+
+Ferrix is a lightweight, self-hosted Git platform where every pipeline result is visible directly in the merge request. It is written in Rust and made for small teams that host their own code.
+
+## Status
+
+Ferrix is in early development and not usable yet. The server starts and answers a health check; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
+
+## Build
+
+You need Linux, a C linker such as the one that comes with GCC, and [rustup](https://rustup.rs/), which picks the Rust version from `rust-toolchain.toml`.
+
+```sh
+cargo build
+```
+
+## Run
+
+```sh
+cargo run
+```
+
+Ferrix listens on `127.0.0.1:3000`. Set `FERRIX_LISTEN_ADDRESS` to change that:
+
+```sh
+FERRIX_LISTEN_ADDRESS=127.0.0.1:8080 cargo run
+```
+
+The health endpoint answers with status 200 while the server is running:
+
+```sh
+curl -i http://127.0.0.1:3000/-/health
+```
+
+## Test
+
+```sh
+cargo test
+```
+
+Formatting and lints are checked separately:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
+
+## Documentation
+
+- [Vision](docs/vision.md): why Ferrix exists, who it is for and what v1 contains
+- [Architecture](docs/architecture.md): how it is built, with the reasons in the [decision records](docs/adr/)
+- [Roadmap](docs/roadmap.md): milestones and the direction after v1
+- [Glossary](GLOSSARY.md): the terms used in code, documentation and UI
+
+## License
+
+Ferrix is licensed under the [Apache License 2.0](LICENSE).
