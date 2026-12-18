@@ -2,6 +2,7 @@
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
+use std::cell::RefCell;
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
@@ -9,7 +10,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use ferrix_db::jobs::{self, Job};
 use ferrix_db::test_database::{TestDatabase, TestDatabaseError};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Connection, PgConnection};
 use tokio::runtime::Runtime;
@@ -19,6 +22,8 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 struct Server {
     process: Child,
     logs: Receiver<Value>,
+    /// Entries that were read while waiting for another one.
+    skipped: RefCell<Vec<Value>>,
     address: String,
 }
 
@@ -44,6 +49,7 @@ impl Server {
         let mut server = Self {
             process,
             logs,
+            skipped: RefCell::default(),
             address: String::new(),
         };
         let started = server.wait_for_log("listening");
@@ -60,6 +66,13 @@ impl Server {
     }
 
     fn wait_for_log(&self, message: &str) -> Value {
+        let mut skipped = self.skipped.borrow_mut();
+        if let Some(index) = skipped
+            .iter()
+            .position(|entry| entry["fields"]["message"] == message)
+        {
+            return skipped.remove(index);
+        }
         loop {
             let entry = self
                 .logs
@@ -68,6 +81,7 @@ impl Server {
             if entry["fields"]["message"] == message {
                 return entry;
             }
+            skipped.push(entry);
         }
     }
 }
@@ -97,6 +111,14 @@ fn database(
     created: impl Future<Output = Result<TestDatabase, TestDatabaseError>>,
 ) -> TestDatabase {
     block_on(created).expect("a test database")
+}
+
+fn execute(database: &TestDatabase, statement: &'static str) {
+    block_on(async {
+        let mut connection = PgConnection::connect(database.url()).await?;
+        sqlx::query(statement).execute(&mut connection).await
+    })
+    .expect("the statement should succeed");
 }
 
 /// Runs a `ferrix` that must not start. Returns its only error, after checking that the
@@ -218,21 +240,68 @@ fn an_unknown_connection_parameter_stops_the_start_without_revealing_the_passwor
 #[test]
 fn a_database_from_a_newer_ferrix_stops_the_start() {
     let database = database(TestDatabase::migrated());
-    block_on(async {
-        let mut connection = PgConnection::connect(database.url()).await?;
-        sqlx::query(
-            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
-             VALUES (99991231235959, 'from the future', true, '', 0)",
-        )
-        .execute(&mut connection)
-        .await
-    })
-    .expect("the migration should be recorded");
+    execute(
+        &database,
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+         VALUES (99991231235959, 'from the future', true, '', 0)",
+    );
 
     let message = failed_start(ferrix().env("FERRIX_DATABASE_URL", database.url()));
 
     assert!(message.contains("99991231235959"), "{message}");
     assert!(message.contains("newer"), "{message}");
+}
+
+#[test]
+fn a_failed_migration_stops_the_start_and_is_named() {
+    let database = database(TestDatabase::empty());
+    // Collides with the first migration.
+    execute(&database, "CREATE TABLE jobs (id int)");
+
+    let message = failed_start(ferrix().env("FERRIX_DATABASE_URL", database.url()));
+
+    assert!(message.contains("migration 1:"), "{message}");
+    assert!(message.contains("already exists"), "{message}");
+}
+
+#[test]
+fn a_changed_migration_stops_the_start() {
+    let database = database(TestDatabase::migrated());
+    execute(
+        &database,
+        "UPDATE _sqlx_migrations SET checksum = 'other' WHERE version = 1",
+    );
+
+    let message = failed_start(ferrix().env("FERRIX_DATABASE_URL", database.url()));
+
+    assert!(message.contains("migration 1 "), "{message}");
+    assert!(message.contains("modified"), "{message}");
+}
+
+#[derive(Serialize, Deserialize)]
+struct Unknown;
+
+impl Job for Unknown {
+    const KIND: &'static str = "unknown";
+}
+
+#[test]
+fn waiting_jobs_without_a_handler_are_logged_at_the_start() {
+    let database = database(TestDatabase::migrated());
+    block_on(async {
+        let mut connection = PgConnection::connect(database.url()).await?;
+        let mut transaction = connection.begin().await?;
+        jobs::create(&mut transaction, &Unknown).await?;
+        transaction.commit().await
+    })
+    .expect("a job");
+
+    let server = Server::start(&database);
+
+    let entry = server.wait_for_log("jobs are waiting, but there is no handler for their kind");
+    assert_eq!(entry["level"], "WARN");
+    assert_eq!(entry["fields"]["kind"], "unknown");
+    assert_eq!(entry["fields"]["count"], 1);
 }
 
 #[test]

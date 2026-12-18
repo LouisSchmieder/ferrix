@@ -68,6 +68,20 @@ Dependencies are checked with [cargo-deny](https://github.com/EmbarkStudios/carg
 cargo deny --locked check
 ```
 
+### Database queries
+
+sqlx checks every query against the schema at compile time. Normal builds use the committed metadata in `.sqlx` and need no database. After changing a query or a migration, update the metadata and commit it. This needs the running PostgreSQL from above and `sqlx-cli` in the same version as sqlx in `Cargo.lock`:
+
+```sh
+cargo install sqlx-cli@0.9.1 --locked --no-default-features --features postgres,rustls
+export DATABASE_URL=postgres://ferrix:ferrix@127.0.0.1:5432/ferrix_sqlx
+cargo sqlx database reset -y --source crates/ferrix-db/migrations
+cargo sqlx prepare --workspace -- --all-targets
+unset DATABASE_URL
+```
+
+`ferrix_sqlx` is a database for this purpose only and is created anew each time. While `DATABASE_URL` is set, builds check the queries against that database instead of the metadata.
+
 ## Documentation
 
 - [Vision](docs/vision.md): why Ferrix exists, who it is for and what v1 contains

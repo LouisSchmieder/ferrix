@@ -1,0 +1,266 @@
+//! Work that Ferrix does in the background.
+//!
+//! A job is created in the transaction of the change that needs it, and a [`Worker`] runs it later.
+//! A job can run more than once and in any order, so handlers must tolerate both.
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use sqlx::types::{Json, Uuid};
+use sqlx::{PgPool, PgTransaction};
+use time::OffsetDateTime;
+use tokio::task::JoinSet;
+use tracing::{error, warn};
+
+const MAX_ATTEMPTS: i32 = 10;
+
+/// A kind of job. The value is the payload and is stored as JSON.
+pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
+    /// The stable name of this kind. Waiting jobs are found by it, also after an update of Ferrix.
+    const KIND: &'static str;
+}
+
+/// Creates a job that runs as soon as possible after `transaction` is committed.
+pub async fn create<J: Job>(
+    transaction: &mut PgTransaction<'_>,
+    job: &J,
+) -> Result<(), sqlx::Error> {
+    insert(transaction, job, None).await
+}
+
+/// Creates a job that runs no earlier than `time`.
+pub async fn create_at<J: Job>(
+    transaction: &mut PgTransaction<'_>,
+    job: &J,
+    time: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    insert(transaction, job, Some(time)).await
+}
+
+async fn insert<J: Job>(
+    transaction: &mut PgTransaction<'_>,
+    job: &J,
+    time: Option<OffsetDateTime>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO jobs (kind, payload, max_attempts, run_at)
+         VALUES ($1, $2, $3, coalesce($4, now()))",
+        J::KIND,
+        Json(job) as _,
+        MAX_ATTEMPTS,
+        time,
+    )
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// Why a handler could not do its work.
+pub type HandlerError = Box<dyn std::error::Error + Send + Sync>;
+
+type Attempt = Pin<Box<dyn Future<Output = Result<(), HandlerError>> + Send>>;
+type Handler = Arc<dyn Fn(Value) -> Attempt + Send + Sync>;
+
+/// Two handlers were registered for the same kind of job.
+#[derive(Debug, thiserror::Error)]
+#[error("there is already a handler for jobs of the kind {0:?}")]
+pub struct DuplicateHandler(&'static str);
+
+/// The handlers of all kinds of job, registered at start-up.
+#[derive(Default)]
+pub struct Handlers(HashMap<&'static str, Handler>);
+
+impl Handlers {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Runs `handler` for every job of the kind `J`.
+    pub fn register<J, H, F>(&mut self, handler: H) -> Result<(), DuplicateHandler>
+    where
+        J: Job,
+        H: Fn(J) -> F + Send + Sync + 'static,
+        F: Future<Output = Result<(), HandlerError>> + Send + 'static,
+    {
+        match self.0.entry(J::KIND) {
+            Entry::Occupied(_) => Err(DuplicateHandler(J::KIND)),
+            Entry::Vacant(entry) => {
+                entry.insert(Arc::new(move |payload| {
+                    match serde_json::from_value(payload) {
+                        Ok(job) => Box::pin(handler(job)),
+                        Err(error) => Box::pin(std::future::ready(Err(error.into()))),
+                    }
+                }));
+                Ok(())
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkerSettings {
+    /// How often the worker looks for due jobs.
+    pub poll_interval: Duration,
+    /// How many jobs run at once.
+    pub concurrency: u32,
+    /// How long a job stays reserved.
+    pub reservation: Duration,
+}
+
+impl Default for WorkerSettings {
+    fn default() -> Self {
+        Self {
+            poll_interval: Duration::from_secs(1),
+            concurrency: 4,
+            reservation: Duration::from_secs(60),
+        }
+    }
+}
+
+/// Runs jobs in the background. Several workers can share a database.
+pub struct Worker {
+    pool: PgPool,
+    handlers: HashMap<&'static str, Handler>,
+    /// The kinds that have a handler, in the form that the queries need.
+    kinds: Vec<String>,
+    settings: WorkerSettings,
+}
+
+struct ReservedJob {
+    id: i64,
+    kind: String,
+    payload: Value,
+    reservation_id: Uuid,
+}
+
+impl Worker {
+    pub fn new(pool: PgPool, handlers: Handlers, settings: WorkerSettings) -> Self {
+        let Handlers(handlers) = handlers;
+        let kinds = handlers.keys().map(|&kind| kind.to_owned()).collect();
+        Self {
+            pool,
+            handlers,
+            kinds,
+            settings,
+        }
+    }
+
+    /// Runs jobs until the future is dropped, which also aborts the jobs that are running.
+    pub async fn run(self) {
+        if let Err(error) = self.warn_about_unknown_kinds().await {
+            error!(%error, "cannot look for waiting jobs without a handler");
+        }
+
+        let mut running = JoinSet::new();
+        loop {
+            let free = usize::try_from(self.settings.concurrency)
+                .unwrap_or(usize::MAX)
+                .saturating_sub(running.len());
+            if free > 0 {
+                match self.reserve(free).await {
+                    Ok(jobs) => {
+                        for job in jobs {
+                            if let Some(handler) = self.handlers.get(job.kind.as_str()) {
+                                running.spawn(attempt(self.pool.clone(), handler.clone(), job));
+                            }
+                        }
+                    }
+                    // The next round tries again, so the worker survives an outage.
+                    Err(error) => error!(%error, "cannot look for due jobs"),
+                }
+            }
+
+            // A finished job makes room, so the worker looks for the next one at once.
+            tokio::select! {
+                () = tokio::time::sleep(self.settings.poll_interval) => {}
+                Some(finished) = running.join_next() => {
+                    if let Err(error) = finished {
+                        error!(%error, "a job was aborted");
+                    }
+                }
+            }
+        }
+    }
+
+    async fn warn_about_unknown_kinds(&self) -> Result<(), sqlx::Error> {
+        let unknown = sqlx::query!(
+            r#"SELECT kind, count(*) AS "count!" FROM jobs
+               WHERE failed_at IS NULL AND kind <> ALL($1)
+               GROUP BY kind"#,
+            &self.kinds,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        for jobs in unknown {
+            warn!(
+                kind = jobs.kind,
+                count = jobs.count,
+                "jobs are waiting, but there is no handler for their kind"
+            );
+        }
+        Ok(())
+    }
+
+    /// Reserves up to `limit` due jobs. The single statement is its own short transaction, so none
+    /// is open while a handler runs.
+    async fn reserve(&self, limit: usize) -> Result<Vec<ReservedJob>, sqlx::Error> {
+        sqlx::query_as!(
+            ReservedJob,
+            r#"WITH due AS MATERIALIZED (
+                   SELECT id FROM jobs
+                   WHERE failed_at IS NULL
+                     AND reservation_id IS NULL
+                     AND run_at <= now()
+                     AND kind = ANY($1)
+                   ORDER BY run_at, id
+                   LIMIT $2
+                   FOR UPDATE SKIP LOCKED
+               )
+               UPDATE jobs
+               SET attempts = attempts + 1,
+                   reservation_id = gen_random_uuid(),
+                   reserved_until = now() + make_interval(secs => $3)
+               FROM due
+               WHERE jobs.id = due.id
+               RETURNING jobs.id, kind, payload, reservation_id AS "reservation_id!""#,
+            &self.kinds,
+            i64::try_from(limit).unwrap_or(i64::MAX),
+            self.settings.reservation.as_secs_f64(),
+        )
+        .fetch_all(&self.pool)
+        .await
+    }
+}
+
+async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob) {
+    let ReservedJob {
+        id,
+        kind,
+        payload,
+        reservation_id,
+    } = job;
+    if let Err(error) = handler(payload).await {
+        error!(id, kind, %error, "a job failed");
+        return;
+    }
+    if let Err(error) = complete(&pool, id, reservation_id).await {
+        error!(id, kind, %error, "cannot delete a completed job");
+    }
+}
+
+async fn complete(pool: &PgPool, id: i64, reservation_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "DELETE FROM jobs WHERE id = $1 AND reservation_id = $2",
+        id,
+        reservation_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
