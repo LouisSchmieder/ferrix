@@ -31,6 +31,7 @@ All of this is one process, built as the single binary `ferrix`.
 |---|---|---|
 | HTTP | axum on Tokio | |
 | UI | Leptos, server-rendered with islands; Tailwind and a small component set of our own | [ADR-0003](adr/0003-leptos-islands.md) |
+| Syntax highlighting | `arborium` (Tree-sitter), on the server only, with a fixed list of languages | [Comparison](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7854459799) |
 | Database | PostgreSQL only, through sqlx | [ADR-0002](adr/0002-postgresql-with-sqlx.md) |
 | Jobs and events | Our own queue on PostgreSQL | [ADR-0012](adr/0012-own-job-queue-and-events.md) |
 | Git | `git` binary for protocol and writes, gix for reads | [ADR-0005](adr/0005-git-binary-and-gix.md) |
@@ -126,6 +127,22 @@ Rules per protected branch:
 
 Methods are merge commit, squash and fast-forward; maintainers choose which are allowed. Conflicts are resolved locally by the developer.
 
+### Diff view
+
+The rules follow from the measurements in E0.3 ([ADR-0003](adr/0003-leptos-islands.md#confirmation)).
+
+- The lines are plain HTML inside a single island for the whole diff. It handles clicks through event delegation and opens the comment box at the line. There is no island per line.
+- Blocks of up to 50 lines get `content-visibility: auto`. Without it, large diffs miss the limits.
+- Loading a diff in parts is not a precondition for E2.1: over 10,000 changed lines in one response stay within the limits. Larger diffs were not measured.
+- A diff that is not cached yet is sent without colours, which are added when they are ready. Highlighting a large diff takes about a second, computing it 10 to 30 milliseconds.
+
+### Syntax highlighting
+
+- The highlighter sits behind one narrow function on the server, so that it can be replaced.
+- Files above a maximum size are shown without colours, and only a limited number of files is highlighted at the same time. Requests for the same file share one run. Without these limits, ten simultaneous requests for the diff of a 3 MB file used 1.5 GB of memory.
+- Languages are enabled one by one, never with `all-languages`, which includes a grammar under the GPL. Before adding one, check the license of its grammar upstream, because the license its crate declares can differ.
+- The grammar crates contain no license texts, so a release has to include the notices of the grammars.
+
 ## Reports and widgets
 
 External CI systems send commit statuses and reports through the public API. Supported formats are JUnit for tests, Cobertura and LCOV for coverage, and SARIF for lint and security findings.
@@ -218,8 +235,7 @@ GitHub Actions, with the same commands as on a developer's machine:
 
 | Question | Settled in |
 |---|---|
-| Do islands hold up with very large diffs, and what is the WASM size budget? | E0.3 |
-| Which syntax highlighter? | E0.3 |
+| What is the WASM size budget? | E0.3 |
 | Is the soft goal of 256 MB idle memory realistic? | E0.3, first measurement |
 | Which translation library works with islands? | E0.4 |
 | How are comments carried over when the commented line changes? | E2.2 |
