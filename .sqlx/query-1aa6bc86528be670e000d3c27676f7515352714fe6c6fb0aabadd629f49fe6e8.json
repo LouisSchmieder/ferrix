@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT extract(epoch FROM run_at - now())::float8 AS \"delay!\" FROM jobs\n                       WHERE attempts = $1 AND reservation_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "delay!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1aa6bc86528be670e000d3c27676f7515352714fe6c6fb0aabadd629f49fe6e8"
+}

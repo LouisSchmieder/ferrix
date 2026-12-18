@@ -20,8 +20,6 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout_at};
 use tracing::{error, warn};
 
-const MAX_ATTEMPTS: i32 = 10;
-
 /// A kind of job. The value is the payload and is stored as JSON.
 ///
 /// The payload contains IDs rather than copies of data, and never secrets: error messages may quote
@@ -29,6 +27,8 @@ const MAX_ATTEMPTS: i32 = 10;
 pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
     /// The stable name of this kind. Waiting jobs are found by it, also after an update of Ferrix.
     const KIND: &'static str;
+    /// How often the job is tried before it finally fails. At least 1.
+    const MAX_ATTEMPTS: u16 = 10;
 }
 
 /// Creates a job that runs as soon as possible after `transaction` is committed.
@@ -58,7 +58,7 @@ async fn insert<J: Job>(
          VALUES ($1, $2, $3, coalesce($4, now()))",
         J::KIND,
         Json(job) as _,
-        MAX_ATTEMPTS,
+        i32::from(J::MAX_ATTEMPTS),
         time,
     )
     .execute(&mut **transaction)
@@ -116,6 +116,10 @@ pub struct WorkerSettings {
     pub concurrency: u32,
     /// How long a job stays reserved.
     pub reservation: Duration,
+    /// How long a job waits after its first failure. The delay doubles with each further one.
+    pub retry_delay: Duration,
+    /// The longest delay between two attempts.
+    pub max_retry_delay: Duration,
     /// How long the worker waits for an answer of the database before it tries again.
     pub database_timeout: Duration,
 }
@@ -126,6 +130,8 @@ impl Default for WorkerSettings {
             poll_interval: Duration::from_secs(1),
             concurrency: 4,
             reservation: Duration::from_secs(60),
+            retry_delay: Duration::from_secs(10),
+            max_retry_delay: Duration::from_secs(60 * 60),
             database_timeout: Duration::from_secs(5),
         }
     }
@@ -179,7 +185,7 @@ impl Worker {
                                     self.pool.clone(),
                                     handler.clone(),
                                     job,
-                                    self.settings.database_timeout,
+                                    self.settings.clone(),
                                 ));
                             }
                         }
@@ -265,24 +271,97 @@ impl Worker {
     }
 }
 
-async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, database_timeout: Duration) {
+async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: WorkerSettings) {
     let ReservedJob {
         id,
         kind,
         payload,
         reservation_id,
     } = job;
-    if let Err(error) = handler(payload).await {
-        error!(id, kind, %error, "a job failed");
+    let Err(error) = run_handler(handler, payload).await else {
+        let completed = limited(&pool, settings.database_timeout, async |connection| {
+            complete(connection, id, reservation_id).await
+        })
+        .await;
+        if let Err(error) = completed {
+            error!(id, kind, %error, "cannot delete a completed job");
+        }
         return;
-    }
-    let completed = limited(&pool, database_timeout, async |connection| {
-        complete(connection, id, reservation_id).await
+    };
+
+    // PostgreSQL cannot store the character NUL.
+    let error = error.to_string().replace('\0', "\u{fffd}");
+    let failed = limited(&pool, settings.database_timeout, async |connection| {
+        fail(connection, id, reservation_id, &error, &settings).await
     })
     .await;
-    if let Err(error) = completed {
-        error!(id, kind, %error, "cannot delete a completed job");
+    match failed {
+        Ok(Some(Failure {
+            attempts,
+            finally: false,
+        })) => {
+            warn!(id, kind, attempts, error, "a job failed and will run again");
+        }
+        Ok(Some(Failure {
+            attempts,
+            finally: true,
+        })) => {
+            error!(id, kind, attempts, error, "a job finally failed");
+        }
+        Ok(None) => warn!(id, kind, error, "a job failed after losing its reservation"),
+        Err(database_error) => {
+            error!(id, kind, error, %database_error, "cannot record the failure of a job");
+        }
     }
+}
+
+/// Runs the handler in a task of its own, so that a panic ends only this attempt. Dropping the
+/// future aborts the handler.
+async fn run_handler(handler: Handler, payload: Value) -> Result<(), HandlerError> {
+    let mut task = JoinSet::new();
+    task.spawn(async move { handler(payload).await });
+    match task.join_next().await {
+        Some(Ok(result)) => result,
+        Some(Err(error)) => Err(error.into()),
+        None => Err("the handler did not run".into()),
+    }
+}
+
+struct Failure {
+    attempts: i32,
+    finally: bool,
+}
+
+/// Ends the reservation after a failed attempt and either postpones the job or marks it as failed.
+/// Returns nothing if the reservation is no longer valid.
+async fn fail(
+    connection: &mut PgConnection,
+    id: i64,
+    reservation_id: Uuid,
+    error: &str,
+    settings: &WorkerSettings,
+) -> Result<Option<Failure>, sqlx::Error> {
+    // The exponent is limited, because a large number of attempts would exceed the number range.
+    sqlx::query_as!(
+        Failure,
+        r#"UPDATE jobs
+           SET reservation_id = NULL,
+               reserved_until = NULL,
+               last_error = $3,
+               run_at = now() + make_interval(
+                   secs => least($4 * power(2::float8, least(attempts - 1, 60)), $5)
+               ),
+               failed_at = CASE WHEN attempts >= max_attempts THEN now() END
+           WHERE id = $1 AND reservation_id = $2
+           RETURNING attempts, failed_at IS NOT NULL AS "finally!""#,
+        id,
+        reservation_id,
+        error,
+        settings.retry_delay.as_secs_f64(),
+        settings.max_retry_delay.as_secs_f64(),
+    )
+    .fetch_optional(connection)
+    .await
 }
 
 async fn complete(
