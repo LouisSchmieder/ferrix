@@ -20,9 +20,6 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout_at};
 use tracing::{error, warn};
 
-/// The last error of a job whose worker died during the last attempt.
-const ABANDONED: &str = "the reservation expired during the last attempt";
-
 /// A kind of job. The value is the payload and is stored as JSON.
 ///
 /// The payload contains IDs rather than copies of data, and never secrets: error messages may quote
@@ -246,6 +243,8 @@ impl Worker {
     /// Marks jobs as failed whose last attempt ended with the death of its worker. A job that
     /// crashes the process every time therefore stops at some point.
     async fn fail_abandoned(&self) -> Result<(), sqlx::Error> {
+        const ABANDONED: &str = "the reservation expired during the last attempt";
+
         let abandoned = limited(
             &self.pool,
             self.settings.database_timeout,

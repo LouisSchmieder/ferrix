@@ -529,8 +529,9 @@ async fn the_delay_doubles_up_to_one_hour() {
         .await
         .expect("the attempt should fail");
         let expected = f64::from(expected);
+        // Not exact: time passes before the query, and its clock can start just before the failure.
         assert!(
-            delay <= expected && delay > expected - 5.0,
+            (delay - expected).abs() < 5.0,
             "{delay} seconds after attempt {attempts}"
         );
         sqlx::query!("UPDATE jobs SET run_at = now()")
