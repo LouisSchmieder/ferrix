@@ -2,13 +2,14 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use std::future::Ready;
 use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ferrix_db::jobs::{self, Handlers, Job, Worker, WorkerSettings};
+use ferrix_db::jobs::{self, HandlerError, Handlers, Job, Worker, WorkerSettings};
 use ferrix_db::test_database::TestDatabase;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -425,6 +426,15 @@ async fn a_job_has_10_attempts_by_default() {
 
 #[tokio::test]
 async fn a_panic_and_an_unreadable_payload_are_failed_attempts() {
+    /// Its handler panics before it returns a future.
+    #[derive(Serialize, Deserialize)]
+    struct Hasty;
+
+    impl Job for Hasty {
+        const KIND: &'static str = "hasty";
+        const MAX_ATTEMPTS: u16 = 3;
+    }
+
     /// A payload from an older version, which the current one cannot read.
     #[derive(Serialize, Deserialize)]
     struct Outdated {
@@ -451,6 +461,7 @@ async fn a_panic_and_an_unreadable_payload_are_failed_attempts() {
     jobs::create(&mut transaction, &Outdated { size: 1 })
         .await
         .expect("a job");
+    jobs::create(&mut transaction, &Hasty).await.expect("a job");
     transaction.commit().await.expect("a commit");
 
     let (mut handlers, mut names) = reporting();
@@ -458,13 +469,18 @@ async fn a_panic_and_an_unreadable_payload_are_failed_attempts() {
         .register(|_: Fragile| async { panic!("dropped it") })
         .expect("the first handler of this kind");
     handlers
+        .register(|_: Hasty| -> Ready<Result<(), HandlerError>> { panic!("dropped it") })
+        .expect("the first handler of this kind");
+    handlers
         .register(|job: Current| async move { Err(format!("read {}", job.length).into()) })
         .expect("the first handler of this kind");
     start(&pool, handlers, eager());
 
-    let panicked = wait_for_final_failure(&pool, "fragile").await;
-    assert_eq!(panicked.attempts, 3);
-    assert!(panicked.last_error.contains("dropped it"));
+    for kind in ["fragile", "hasty"] {
+        let panicked = wait_for_final_failure(&pool, kind).await;
+        assert_eq!(panicked.attempts, 3);
+        assert!(panicked.last_error.contains("dropped it"));
+    }
     let unreadable = wait_for_final_failure(&pool, "unreadable").await;
     assert_eq!(unreadable.attempts, 2);
     assert!(unreadable.last_error.contains("length"));

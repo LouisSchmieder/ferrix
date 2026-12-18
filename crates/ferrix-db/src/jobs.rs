@@ -290,7 +290,7 @@ async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: Wor
     };
 
     // PostgreSQL cannot store the character NUL.
-    let error = error.to_string().replace('\0', "\u{fffd}");
+    let error = error.replace('\0', "\u{fffd}");
     let failed = limited(&pool, settings.database_timeout, async |connection| {
         fail(connection, id, reservation_id, &error, &settings).await
     })
@@ -315,15 +315,15 @@ async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: Wor
     }
 }
 
-/// Runs the handler in a task of its own, so that a panic ends only this attempt. Dropping the
-/// future aborts the handler.
-async fn run_handler(handler: Handler, payload: Value) -> Result<(), HandlerError> {
+/// Runs the handler in a task of its own, so that a panic ends only this attempt. That includes
+/// the code that turns its error into text. Dropping the future aborts the handler.
+async fn run_handler(handler: Handler, payload: Value) -> Result<(), String> {
     let mut task = JoinSet::new();
-    task.spawn(async move { handler(payload).await });
+    task.spawn(async move { handler(payload).await.map_err(|error| error.to_string()) });
     match task.join_next().await {
         Some(Ok(result)) => result,
-        Some(Err(error)) => Err(error.into()),
-        None => Err("the handler did not run".into()),
+        Some(Err(error)) => Err(error.to_string()),
+        None => Err("the handler did not run".to_owned()),
     }
 }
 
