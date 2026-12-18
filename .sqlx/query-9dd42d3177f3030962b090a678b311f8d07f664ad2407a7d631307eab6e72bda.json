@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH event AS (\n             INSERT INTO events (kind, payload) VALUES ($1, $2)\n             RETURNING payload\n         )\n         INSERT INTO jobs (kind, payload, max_attempts)\n         SELECT job_kind, payload, $4\n         FROM event, unnest($3::text[]) AS job_kind",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb",
+        "TextArray",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9dd42d3177f3030962b090a678b311f8d07f664ad2407a7d631307eab6e72bda"
+}

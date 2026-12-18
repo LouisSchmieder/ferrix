@@ -1,4 +1,4 @@
-//! Access to PostgreSQL: connections, migrations and background jobs.
+//! Access to PostgreSQL: connections, migrations, background jobs and events.
 
 use std::str::FromStr;
 use std::time::Duration;
@@ -8,6 +8,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Connection, PgConnection, PgPool};
 use url::Url;
 
+pub mod events;
 pub mod jobs;
 #[cfg(feature = "test-database")]
 pub mod test_database;

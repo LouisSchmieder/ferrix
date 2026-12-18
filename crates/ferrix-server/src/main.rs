@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
+use ferrix_db::events::{DuplicateSubscriber, Subscribers};
 use ferrix_db::jobs::{Handlers, Worker, WorkerSettings};
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
@@ -29,6 +30,8 @@ enum ServerError {
     Runtime(io::Error),
     #[error(transparent)]
     Database(#[from] ferrix_db::Error),
+    #[error(transparent)]
+    Subscriber(#[from] DuplicateSubscriber),
     #[error("cannot listen on {address:?}: {source}")]
     Listen { address: String, source: io::Error },
     #[error("the server failed: {0}")]
@@ -65,7 +68,10 @@ async fn run() -> Result<(), ServerError> {
     let database = ferrix_db::connect(&database_url).await?;
     ferrix_db::migrate(&database).await?;
 
-    let worker = Worker::new(database, handlers(), WorkerSettings::default());
+    let mut handlers = handlers();
+    // For the parts of Ferrix that store events. None exists yet.
+    let _subscribers = subscribers(&mut handlers)?;
+    let worker = Worker::new(database, handlers, WorkerSettings::default());
     tokio::spawn(worker.run());
 
     let listener = match TcpListener::bind(&address).await {
@@ -83,6 +89,11 @@ async fn run() -> Result<(), ServerError> {
 /// The handlers of all kinds of job. The epics that need background work add theirs here.
 fn handlers() -> Handlers {
     Handlers::new()
+}
+
+/// All subscribers to events. The epics that react to events add theirs here.
+fn subscribers(_handlers: &mut Handlers) -> Result<Subscribers, DuplicateSubscriber> {
+    Ok(Subscribers::new())
 }
 
 fn setting(variable: &'static str) -> Result<Option<String>, ServerError> {
