@@ -4,7 +4,6 @@
 //! `Display` form, because that is what a failing test prints.
 
 use std::env::{self, VarError};
-use std::error::Error;
 use std::fmt::{self, Debug, Display, Formatter};
 use std::io::{self, Write};
 use std::str::FromStr;
@@ -12,6 +11,7 @@ use std::thread;
 
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
+use thiserror::Error;
 use url::Url;
 
 const URL_VARIABLE: &str = "FERRIX_TEST_DATABASE_URL";
@@ -124,43 +124,26 @@ fn remove(server: &PgConnectOptions, statement: String) -> Result<(), sqlx::Erro
 }
 
 /// Why a test got no database.
+#[derive(Error)]
 pub enum TestDatabaseError {
     /// The environment variable with the address cannot be read.
+    #[error("{URL_VARIABLE}: {0}")]
     Setting(VarError),
     /// PostgreSQL does not accept the connection.
+    #[error(
+        "cannot connect to PostgreSQL: {0}\n\
+         Start it in the root of the repository with:\n\n    \
+         docker compose up --detach --wait\n\n\
+         To use another PostgreSQL, set {URL_VARIABLE}."
+    )]
     Unavailable(sqlx::Error),
     /// The database could not be created or migrated.
-    Preparation(sqlx::Error),
-}
-
-impl Display for TestDatabaseError {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Setting(error) => write!(formatter, "{URL_VARIABLE}: {error}"),
-            Self::Unavailable(error) => write!(
-                formatter,
-                "cannot connect to PostgreSQL: {error}\n\
-                 Start it in the root of the repository with:\n\n    \
-                 docker compose up --detach --wait\n\n\
-                 To use another PostgreSQL, set {URL_VARIABLE}."
-            ),
-            Self::Preparation(error) => {
-                write!(formatter, "cannot prepare a test database: {error}")
-            }
-        }
-    }
+    #[error("cannot prepare a test database: {0}")]
+    Preparation(#[from] sqlx::Error),
 }
 
 impl Debug for TestDatabaseError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(self, formatter)
-    }
-}
-
-impl Error for TestDatabaseError {}
-
-impl From<sqlx::Error> for TestDatabaseError {
-    fn from(error: sqlx::Error) -> Self {
-        Self::Preparation(error)
     }
 }

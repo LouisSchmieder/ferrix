@@ -35,6 +35,7 @@ All of this is one process, built as the single binary `ferrix`.
 | Jobs and events | Our own queue on PostgreSQL | [ADR-0012](adr/0012-own-job-queue-and-events.md) |
 | Git | `git` binary for protocol and writes, gix for reads | [ADR-0005](adr/0005-git-binary-and-gix.md) |
 | SSH | russh, built in | [ADR-0006](adr/0006-built-in-ssh.md) |
+| Error types | `thiserror` | |
 | Telemetry | `tracing`, Prometheus, optional OTLP export | |
 
 ## Crates
