@@ -4,7 +4,7 @@ Ferrix is a lightweight, self-hosted Git platform where every pipeline result is
 
 ## Status
 
-Ferrix is in early development and not usable yet. The server starts, prepares its database and answers a health check; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
+Ferrix is in early development and not usable yet. The server starts, prepares its database, answers a health check and shows a first page with only its name; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Build
 
@@ -14,6 +14,20 @@ You need Linux, a C linker such as the one that comes with GCC, and [rustup](htt
 cargo build
 ```
 
+This builds the server without the WASM, JavaScript and CSS of its pages. [cargo-leptos](https://github.com/leptos-rs/cargo-leptos) builds those. Install it in this version:
+
+```sh
+cargo install cargo-leptos@0.3.11 --locked
+```
+
+It downloads the matching `wasm-bindgen` and `wasm-opt` by itself. A release build contains the assets, so `target/release/ferrix` runs without any further files:
+
+```sh
+cargo leptos build --release --precompress
+```
+
+Plain `cargo build --release` embeds the assets of the last such build and fails if there are none.
+
 ## Run
 
 Ferrix needs a PostgreSQL 18 database and creates its tables there by itself. `FERRIX_DATABASE_URL` says where it is and has no default. With Docker and its Compose plugin, this starts a database for development and then Ferrix:
@@ -21,8 +35,11 @@ Ferrix needs a PostgreSQL 18 database and creates its tables there by itself. `F
 ```sh
 docker compose up --detach --wait
 export FERRIX_DATABASE_URL=postgres://ferrix:ferrix@127.0.0.1:5432/ferrix
+cargo leptos build --frontend-only
 cargo run
 ```
+
+The page is then at <http://127.0.0.1:3000/>. `cargo run` reads the assets from `target/site`. After changing an island or the CSS, run `cargo leptos build --frontend-only` again and reload the page. Without assets, the page is shown without styles and its islands do not work.
 
 Connections use TLS if the database offers it, without checking the certificate. For a database on another machine, add `?sslmode=verify-full` to the address. The certificate is then checked against the authorities the system trusts; `&sslrootcert=/path/to/ca.pem` adds one of your own. Other modes than `verify-ca` and `verify-full` do not check it.
 
@@ -53,6 +70,13 @@ A test that runs for 30 seconds is ended and reported as failed. `.config/nextes
 
 ```sh
 cargo test --workspace --doc
+```
+
+The tests do not need the assets. Only the test that a release build serves its assets does, and it runs only in release mode:
+
+```sh
+cargo leptos build --release --precompress
+cargo nextest run --release --package ferrix-server
 ```
 
 Each database test creates its own database and removes it afterwards. A test that is ended leaves its database behind. While no tests are running, this removes all such databases:

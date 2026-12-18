@@ -68,6 +68,13 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 5. Entry points translate and authenticate. Rules live in the domain, so web, API and Git transport behave the same. In particular, Leptos server functions call domain functions and contain no logic of their own.
 6. In the WASM build, `ferrix-web` depends on `ferrix-types` and on no other Ferrix crate.
 
+## Pages and assets
+
+- `ferrix-web` is built twice: with the feature `hydrate` as WASM for the browser, with `ssr` for the server. `cargo-leptos` builds the WASM, JavaScript and CSS; Clippy and tests use plain `cargo`.
+- Release builds contain the assets, compressed with Brotli and gzip and uncompressed for other clients. The file names contain a hash of the content, so browsers keep them for a year. A release build without assets fails.
+- Other builds read the assets from `target/site` and work without them.
+- Assets are served below `/-/assets/`. Everything that belongs to the instance lives below `/-/`, apart from the paths of groups and projects.
+
 ## Git access
 
 `ferrix-git` exposes operations in the language of the product, such as "diff two commits" or "merge these branches". Its interface is shaped so that it can become a separate storage service:

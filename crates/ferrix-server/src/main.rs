@@ -106,9 +106,12 @@ fn setting(variable: &'static str) -> Result<Option<String>, ServerError> {
 
 fn router() -> Router {
     // Instance-level routes live below `/-/`, apart from the paths of groups and projects.
-    Router::new().route("/-/health", get(StatusCode::OK)).layer(
-        TraceLayer::new_for_http()
-            .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
-            .on_response(DefaultOnResponse::new().level(Level::INFO)),
-    )
+    Router::new()
+        .route("/-/health", get(StatusCode::OK))
+        .merge(ferrix_web::router())
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
 }

@@ -19,3 +19,25 @@ todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
 unwrap_used = "deny"
+
+# Small WASM instead of fast WASM: every visitor downloads it.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+
+# How cargo-leptos builds the WASM, JavaScript and CSS.
+[[workspace.metadata.leptos]]
+name = "ferrix"
+bin-package = "ferrix-server"
+bin-target = "ferrix"
+bin-exe-name = "ferrix"
+lib-package = "ferrix-web"
+lib-features = ["hydrate"]
+lib-profile-release = "wasm-release"
+output-name = "ferrix"
+# `ferrix-web` reads the assets from here, in `build.rs` and `src/assets.rs`.
+site-root = "target/site"
+site-pkg-dir = "pkg"
+style-file = "crates/ferrix-web/style/main.css"
