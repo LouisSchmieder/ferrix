@@ -133,13 +133,13 @@ The rules follow from the measurements in E0.3 ([ADR-0003](adr/0003-leptos-islan
 
 - The lines are plain HTML inside a single island for the whole diff. It handles clicks through event delegation and opens the comment box at the line. There is no island per line.
 - Blocks of up to 50 lines get `content-visibility: auto`. Without it, large diffs miss the limits.
-- Loading a diff in parts is not a precondition for E2.1: over 10,000 changed lines in one response stay within the limits. Larger diffs were not measured.
-- A diff that is not cached yet is sent without colours, which are added when they are ready. Highlighting a large diff takes about a second, computing it 10 to 30 milliseconds.
+- Loading a diff in parts is not a precondition for E2.1: over 10,000 changed lines in one response stay within the limits once the diff is cached. Larger diffs were not measured.
+- A diff that is not cached yet is sent without colours, which are added when they are ready. Highlighting a large diff takes about a second, computing it 10 to 30 milliseconds. How long the browser takes to add the colours has not been measured yet.
 
 ### Syntax highlighting
 
 - The highlighter sits behind one narrow function on the server, so that it can be replaced.
-- Files above a maximum size are shown without colours, and only a limited number of files is highlighted at the same time. Requests for the same file share one run. Without these limits, ten simultaneous requests for the diff of a 3 MB file used 1.5 GB of memory.
+- Files above a maximum size are shown without colours, and only a limited number of files is highlighted at the same time. Requests for the same file share one run. Without these limits, ten simultaneous requests for the uncached diff of a 3 MB file used 1.5 GB of memory, most of which the process kept. A run of `arborium` also cannot be stopped once it has started.
 - Languages are enabled one by one, never with `all-languages`, which includes a grammar under the GPL. Before adding one, check the license of its grammar upstream, because the license its crate declares can differ.
 - The grammar crates contain no license texts, so a release has to include the notices of the grammars.
 
