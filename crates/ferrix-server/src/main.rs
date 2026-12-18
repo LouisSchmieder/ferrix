@@ -1,32 +1,77 @@
 use std::env::{self, VarError};
-use std::error::Error;
+use std::io::{self, Write};
+use std::process::ExitCode;
 
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
 use tokio::net::TcpListener;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
-use tracing::{Level, info};
+use tracing::{Level, error, info};
 
+const DATABASE_URL_VARIABLE: &str = "FERRIX_DATABASE_URL";
 const LISTEN_ADDRESS_VARIABLE: &str = "FERRIX_LISTEN_ADDRESS";
 const DEFAULT_LISTEN_ADDRESS: &str = "127.0.0.1:3000";
 
+/// Why the server stopped. The operator sees the message as the last log entry.
+#[derive(Debug, thiserror::Error)]
+enum ServerError {
+    #[error(
+        "{DATABASE_URL_VARIABLE} is not set; it must contain the address of a PostgreSQL database, such as postgres://user:password@localhost:5432/ferrix"
+    )]
+    MissingDatabaseUrl,
+    // Without the value, which may contain a password.
+    #[error("{0} is not valid Unicode")]
+    NotUnicode(&'static str),
+    #[error(transparent)]
+    Database(#[from] ferrix_db::Error),
+    #[error("cannot listen on {address:?}: {source}")]
+    Listen { address: String, source: io::Error },
+    #[error("the server failed: {0}")]
+    Serve(io::Error),
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
-    tracing_subscriber::fmt().json().try_init()?;
+async fn main() -> ExitCode {
+    if let Err(error) = tracing_subscriber::fmt().json().try_init() {
+        let _ = writeln!(io::stderr(), "cannot set up logging: {error}");
+        return ExitCode::FAILURE;
+    }
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            error!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
-    let address = match env::var(LISTEN_ADDRESS_VARIABLE) {
-        Ok(address) => address,
-        Err(VarError::NotPresent) => DEFAULT_LISTEN_ADDRESS.to_owned(),
-        Err(error) => return Err(format!("{LISTEN_ADDRESS_VARIABLE}: {error}").into()),
+async fn run() -> Result<(), ServerError> {
+    let database_url = setting(DATABASE_URL_VARIABLE)?.ok_or(ServerError::MissingDatabaseUrl)?;
+    let address =
+        setting(LISTEN_ADDRESS_VARIABLE)?.unwrap_or_else(|| DEFAULT_LISTEN_ADDRESS.to_owned());
+
+    let database = ferrix_db::connect(&database_url).await?;
+    ferrix_db::migrate(&database).await?;
+
+    let listener = match TcpListener::bind(&address).await {
+        Ok(listener) => listener,
+        Err(source) => return Err(ServerError::Listen { address, source }),
     };
-    let listener = TcpListener::bind(&address)
-        .await
-        .map_err(|error| format!("cannot listen on {address:?}: {error}"))?;
-    info!(address = %listener.local_addr()?, "listening");
+    let address = listener.local_addr().map_err(ServerError::Serve)?;
+    info!(%address, "listening");
 
-    axum::serve(listener, router()).await?;
-    Ok(())
+    axum::serve(listener, router())
+        .await
+        .map_err(ServerError::Serve)
+}
+
+fn setting(variable: &'static str) -> Result<Option<String>, ServerError> {
+    match env::var(variable) {
+        Ok(value) => Ok(Some(value)),
+        Err(VarError::NotPresent) => Ok(None),
+        Err(VarError::NotUnicode(_)) => Err(ServerError::NotUnicode(variable)),
+    }
 }
 
 fn router() -> Router {

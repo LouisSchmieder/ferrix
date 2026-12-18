@@ -42,7 +42,7 @@ impl TestDatabase {
         let pool = crate::connect(&database.url).await?;
         let migrated = crate::migrate(&pool).await;
         pool.close().await;
-        migrated.map_err(sqlx::Error::from)?;
+        migrated?;
         Ok(database)
     }
 
@@ -137,9 +137,12 @@ pub enum TestDatabaseError {
          To use another PostgreSQL, set {URL_VARIABLE}."
     )]
     Unavailable(sqlx::Error),
-    /// The database could not be created or migrated.
+    /// The database could not be created.
     #[error("cannot prepare a test database: {0}")]
     Preparation(#[from] sqlx::Error),
+    /// The schema could not be created.
+    #[error("cannot prepare a test database: {0}")]
+    Schema(#[from] crate::Error),
 }
 
 impl Debug for TestDatabaseError {

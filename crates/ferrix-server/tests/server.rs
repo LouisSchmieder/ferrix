@@ -3,12 +3,16 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use ferrix_db::test_database::{TestDatabase, TestDatabaseError};
 use serde_json::Value;
+use sqlx::{Connection, PgConnection};
+use tokio::runtime::Runtime;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -20,9 +24,9 @@ struct Server {
 
 impl Server {
     /// Starts `ferrix` on a free port, which it reports in its start-up log.
-    fn start() -> Self {
-        let mut process = Command::new(env!("CARGO_BIN_EXE_ferrix"))
-            .env("FERRIX_LISTEN_ADDRESS", "127.0.0.1:0")
+    fn start(database: &TestDatabase) -> Self {
+        let mut process = ferrix()
+            .env("FERRIX_DATABASE_URL", database.url())
             .stdout(Stdio::piped())
             .spawn()
             .expect("ferrix should start");
@@ -75,16 +79,167 @@ impl Drop for Server {
     }
 }
 
+fn ferrix() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ferrix"));
+    command
+        .env("FERRIX_LISTEN_ADDRESS", "127.0.0.1:0")
+        .env_remove("FERRIX_DATABASE_URL");
+    command
+}
+
+fn block_on<F: Future>(future: F) -> F::Output {
+    Runtime::new()
+        .expect("the runtime should start")
+        .block_on(future)
+}
+
+fn database(
+    created: impl Future<Output = Result<TestDatabase, TestDatabaseError>>,
+) -> TestDatabase {
+    block_on(created).expect("a test database")
+}
+
+/// Runs a `ferrix` that must not start. Returns its only error, after checking that the
+/// password `secret` appears nowhere in the output.
+fn failed_start(command: &mut Command) -> String {
+    let mut process = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("ferrix should run");
+    let deadline = Instant::now() + TIMEOUT;
+    while process.try_wait().expect("a process status").is_none() {
+        if Instant::now() > deadline {
+            let _ = process.kill();
+            let _ = process.wait();
+            panic!("ferrix should have exited");
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    let output = process.wait_with_output().expect("the output of ferrix");
+    let stdout = String::from_utf8(output.stdout).expect("UTF-8");
+    let stderr = String::from_utf8(output.stderr).expect("UTF-8");
+    assert!(!output.status.success());
+    assert!(
+        !format!("{stdout}{stderr}").contains("secret"),
+        "{stdout}{stderr}"
+    );
+    assert_eq!(stderr, "");
+
+    let entries: Vec<Value> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("every log line should be JSON"))
+        .collect();
+    let errors: Vec<&Value> = entries
+        .iter()
+        .filter(|entry| entry["level"] == "ERROR")
+        .collect();
+    let [entry] = errors.as_slice() else {
+        panic!("expected exactly one error: {stdout}");
+    };
+    entry["fields"]["message"]
+        .as_str()
+        .expect("a message")
+        .to_owned()
+}
+
+#[test]
+fn an_empty_database_is_migrated_before_the_server_listens() {
+    let database = database(TestDatabase::empty());
+
+    let server = Server::start(&database);
+
+    let migrated: bool = block_on(async {
+        let mut connection = PgConnection::connect(database.url()).await?;
+        sqlx::query_scalar("SELECT to_regclass('_sqlx_migrations') IS NOT NULL")
+            .fetch_one(&mut connection)
+            .await
+    })
+    .expect("the database should be readable");
+    assert!(migrated);
+    assert_eq!(server.get("/-/health").status(), 200);
+}
+
+#[test]
+fn a_second_start_on_the_same_database_works() {
+    let database = database(TestDatabase::empty());
+    drop(Server::start(&database));
+
+    let server = Server::start(&database);
+
+    assert_eq!(server.get("/-/health").status(), 200);
+}
+
+#[test]
+fn a_missing_database_setting_stops_the_start() {
+    let message = failed_start(&mut ferrix());
+
+    assert!(message.contains("FERRIX_DATABASE_URL"), "{message}");
+}
+
+#[test]
+fn an_unreachable_database_stops_the_start() {
+    // Binding finds a free port; releasing it leaves nothing listening there.
+    let port = TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a free port")
+        .port();
+
+    let message = failed_start(ferrix().env(
+        "FERRIX_DATABASE_URL",
+        format!("postgres://ferrix:secret@127.0.0.1:{port}/ferrix"),
+    ));
+
+    assert!(
+        message.contains("cannot connect to the database"),
+        "{message}"
+    );
+    assert!(message.contains("refused"), "{message}");
+}
+
+#[test]
+fn an_unknown_connection_parameter_is_named_without_its_value() {
+    let message = failed_start(ferrix().env(
+        "FERRIX_DATABASE_URL",
+        "postgres://ferrix@127.0.0.1/ferrix?sslpassword=secret",
+    ));
+
+    assert!(message.contains("sslpassword"), "{message}");
+}
+
+#[test]
+fn a_database_from_a_newer_ferrix_stops_the_start() {
+    let database = database(TestDatabase::migrated());
+    block_on(async {
+        let mut connection = PgConnection::connect(database.url()).await?;
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+             VALUES (99991231235959, 'from the future', true, '', 0)",
+        )
+        .execute(&mut connection)
+        .await
+    })
+    .expect("the migration should be recorded");
+
+    let message = failed_start(ferrix().env("FERRIX_DATABASE_URL", database.url()));
+
+    assert!(message.contains("99991231235959"), "{message}");
+    assert!(message.contains("newer"), "{message}");
+}
+
 #[test]
 fn health_endpoint_returns_200() {
-    let server = Server::start();
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
 
     assert_eq!(server.get("/-/health").status(), 200);
 }
 
 #[test]
 fn requests_are_logged() {
-    let server = Server::start();
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
 
     server.get("/-/health");
 
