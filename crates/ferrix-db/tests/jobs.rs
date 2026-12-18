@@ -993,12 +993,9 @@ async fn several_workers_clean_up_at_the_same_time() {
     .await
     .expect("old events and failed jobs");
 
+    // The default interval is an hour, so the first clean-up has to delete every batch.
     for _ in 0..3 {
-        let settings = WorkerSettings {
-            clean_up_interval: Duration::from_millis(50),
-            ..settings()
-        };
-        start(&pool, Handlers::new(), settings);
+        start(&pool, Handlers::new(), settings());
     }
 
     wait_for_kinds(&pool, &[], &[]).await;
