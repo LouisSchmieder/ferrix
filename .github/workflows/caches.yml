@@ -1,0 +1,89 @@
+name: Caches
+
+# Stores the dependencies that the jobs of pull requests would otherwise compile. A pull request can read the caches of
+# `main`, but not those of other pull requests.
+on:
+  push:
+    branches: [main]
+    # The files in the key of `.github/actions/restore-dependencies`.
+    paths:
+      - Cargo.lock
+      - Cargo.toml
+      - crates/*/Cargo.toml
+      - rust-toolchain.toml
+      - .cargo/config.toml
+      - .github/actions/restore-dependencies/action.yml
+      - .github/workflows/caches.yml
+  # Replaces caches that GitHub removed, which it does after a week without use.
+  schedule:
+    - cron: "53 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Without `cancel-in-progress`, because pull requests can use what a running job is about to store.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  dependencies:
+    name: Dependencies (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # `build` compiles the same dependencies as the jobs in `pull-request.yml` that restore the cache. If the
+        # commands differ, those jobs compile what is missing. `clean` removes the crates of the workspace, which change
+        # in every pull request; Cargo needs one call for each target directory, profile and target.
+        include:
+          # For Clippy and the sqlx metadata, which both only check the code.
+          - name: check
+            build: cargo clippy --all-targets
+            clean: cargo clean --workspace
+          - name: tests
+            build: cargo test --workspace --no-run
+            clean: cargo clean --workspace
+          - name: wasm
+            build: >-
+              cargo build --package ferrix-types --package ferrix-web
+              --features ferrix-web/hydrate --target wasm32-unknown-unknown
+            clean: |
+              cargo clean --workspace
+              cargo clean --workspace --target wasm32-unknown-unknown
+          # The assets in `target/site` must not reach the next build, which would measure and embed them.
+          - name: release
+            build: |
+              cargo leptos build --release
+              cargo test --release --package ferrix-server --no-run
+            clean: |
+              cargo clean --workspace --release
+              cargo clean --workspace --target-dir target/front --profile wasm-release
+              cargo clean --workspace --target-dir target/front --profile wasm-release --target wasm32-unknown-unknown
+              rm -r target/site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - id: stored
+        uses: ./.github/actions/restore-dependencies
+        with:
+          name: ${{ matrix.name }}
+          lookup-only: "true"
+      - if: steps.stored.outputs.hit != 'true' && matrix.name == 'release'
+        uses: ./.github/actions/install-cargo-leptos
+      # Always starts from nothing, so that a cache does not collect old dependencies.
+      - if: steps.stored.outputs.hit != 'true'
+        run: ${{ matrix.build }}
+      - if: steps.stored.outputs.hit != 'true'
+        run: ${{ matrix.clean }}
+      - if: steps.stored.outputs.hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.stored.outputs.path }}
+          key: ${{ steps.stored.outputs.key }}

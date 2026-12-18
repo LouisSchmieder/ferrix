@@ -228,6 +228,7 @@ GitHub Actions, with the same commands as on a developer's machine:
 - **Pull request, required:** format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
 - **Pull request, separate job:** browser tests; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets
 - **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
+- **After a merge that changes dependencies, and daily:** store the compiled dependencies that pull requests reuse. Pull requests only read these caches, and Cargo compiles whatever a cache does not contain.
 - **Version tag:** build the release
 
 In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7855561221), before most features existed, an idle Ferrix took 8 MB of memory. The soft goal of 256 MB therefore stays, and every pull request shows the current value.
