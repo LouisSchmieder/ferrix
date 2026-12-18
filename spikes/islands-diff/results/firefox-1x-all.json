@@ -1,0 +1,334 @@
+{
+ "browser": "firefox 162.0.1",
+ "throttling": 1,
+ "pages": {
+  "/a/multi?lazy": {
+   "medians": {
+    "firstByte": 45,
+    "visible": 297,
+    "parsed": 266,
+    "usable": 821,
+    "longestTask": 0,
+    "click": 3,
+    "wheelGap": 18,
+    "jumpGap": 18,
+    "scrollGap": 18,
+    "scrollP95": 18
+   },
+   "runs": [
+    {
+     "firstByte": 45,
+     "firstPaint": 297,
+     "visible": 297,
+     "parsed": 266,
+     "usable": 821,
+     "longestTask": 0,
+     "elements": 125286,
+     "click": 3,
+     "clicks": [
+      3,
+      3,
+      3,
+      3,
+      2
+     ],
+     "scrolled": 148520,
+     "wheelGap": 18,
+     "jumpGap": 18,
+     "load": "1.84",
+     "scrollGap": 18,
+     "scrollP95": 18,
+     "frames": 172,
+     "errors": []
+    }
+   ]
+  },
+  "/b/multi?lazy": {
+   "medians": {
+    "firstByte": 18,
+    "visible": 226,
+    "parsed": 210,
+    "usable": 484,
+    "longestTask": 0,
+    "click": 4,
+    "wheelGap": 18,
+    "jumpGap": 18,
+    "scrollGap": 18,
+    "scrollP95": 18
+   },
+   "runs": [
+    {
+     "firstByte": 18,
+     "firstPaint": 226,
+     "visible": 226,
+     "parsed": 210,
+     "usable": 484,
+     "longestTask": 0,
+     "elements": 109746,
+     "click": 4,
+     "clicks": [
+      4,
+      2,
+      3,
+      3,
+      3
+     ],
+     "scrolled": 148600,
+     "wheelGap": 18,
+     "jumpGap": 18,
+     "load": "1.85",
+     "scrollGap": 18,
+     "scrollP95": 18,
+     "frames": 170,
+     "errors": []
+    }
+   ]
+  },
+  "/a/single?lazy": {
+   "medians": {
+    "firstByte": 34,
+    "visible": 367,
+    "parsed": 344,
+    "usable": 1008,
+    "longestTask": 0,
+    "click": 5,
+    "wheelGap": 18,
+    "jumpGap": 17,
+    "scrollGap": 18,
+    "scrollP95": 17
+   },
+   "runs": [
+    {
+     "firstByte": 34,
+     "firstPaint": 367,
+     "visible": 367,
+     "parsed": 344,
+     "usable": 1008,
+     "longestTask": 0,
+     "elements": 149075,
+     "click": 5,
+     "clicks": [
+      5,
+      4,
+      2,
+      3,
+      2
+     ],
+     "scrolled": 151060,
+     "wheelGap": 18,
+     "jumpGap": 17,
+     "load": "1.95",
+     "scrollGap": 18,
+     "scrollP95": 17,
+     "frames": 172,
+     "errors": []
+    }
+   ]
+  },
+  "/b/single?lazy": {
+   "medians": {
+    "firstByte": 15,
+    "visible": 290,
+    "parsed": 242,
+    "usable": 588,
+    "longestTask": 0,
+    "click": 4,
+    "wheelGap": 18,
+    "jumpGap": 17,
+    "scrollGap": 18,
+    "scrollP95": 18
+   },
+   "runs": [
+    {
+     "firstByte": 15,
+     "firstPaint": 290,
+     "visible": 290,
+     "parsed": 242,
+     "usable": 588,
+     "longestTask": 0,
+     "elements": 131725,
+     "click": 4,
+     "clicks": [
+      4,
+      3,
+      2,
+      3,
+      2
+     ],
+     "scrolled": 150640,
+     "wheelGap": 18,
+     "jumpGap": 17,
+     "load": "1.79",
+     "scrollGap": 18,
+     "scrollP95": 18,
+     "frames": 170,
+     "errors": []
+    }
+   ]
+  },
+  "/a/multi": {
+   "medians": {
+    "firstByte": 26,
+    "visible": 617,
+    "parsed": 511,
+    "usable": 1136,
+    "longestTask": 0,
+    "click": 4,
+    "wheelGap": 24,
+    "jumpGap": 18,
+    "scrollGap": 24,
+    "scrollP95": 18
+   },
+   "runs": [
+    {
+     "firstByte": 26,
+     "firstPaint": 617,
+     "visible": 617,
+     "parsed": 511,
+     "usable": 1136,
+     "longestTask": 0,
+     "elements": 125158,
+     "click": 4,
+     "clicks": [
+      4,
+      2,
+      3,
+      3,
+      1
+     ],
+     "scrolled": 148500,
+     "wheelGap": 24,
+     "jumpGap": 18,
+     "load": "2.05",
+     "scrollGap": 24,
+     "scrollP95": 18,
+     "frames": 172,
+     "errors": []
+    }
+   ]
+  },
+  "/b/multi": {
+   "medians": {
+    "firstByte": 12,
+    "visible": 566,
+    "parsed": 544,
+    "usable": 824,
+    "longestTask": 0,
+    "click": 4,
+    "wheelGap": 18,
+    "jumpGap": 17,
+    "scrollGap": 18,
+    "scrollP95": 18
+   },
+   "runs": [
+    {
+     "firstByte": 12,
+     "firstPaint": 566,
+     "visible": 566,
+     "parsed": 544,
+     "usable": 824,
+     "longestTask": 0,
+     "elements": 109618,
+     "click": 4,
+     "clicks": [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     "scrolled": 148500,
+     "wheelGap": 18,
+     "jumpGap": 17,
+     "load": "2.04",
+     "scrollGap": 18,
+     "scrollP95": 18,
+     "frames": 173,
+     "errors": []
+    }
+   ]
+  },
+  "/a/single": {
+   "medians": {
+    "firstByte": 41,
+    "visible": 773,
+    "parsed": 722,
+    "usable": 1403,
+    "longestTask": 0,
+    "click": 4,
+    "wheelGap": 18,
+    "jumpGap": 18,
+    "scrollGap": 18,
+    "scrollP95": 18
+   },
+   "runs": [
+    {
+     "firstByte": 41,
+     "firstPaint": 773,
+     "visible": 773,
+     "parsed": 722,
+     "usable": 1403,
+     "longestTask": 0,
+     "elements": 148974,
+     "click": 4,
+     "clicks": [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     "scrolled": 148500,
+     "wheelGap": 18,
+     "jumpGap": 18,
+     "load": "2.04",
+     "scrollGap": 18,
+     "scrollP95": 18,
+     "frames": 172,
+     "errors": []
+    }
+   ]
+  },
+  "/b/single": {
+   "medians": {
+    "firstByte": 13,
+    "visible": 972,
+    "parsed": 586,
+    "usable": 996,
+    "longestTask": 0,
+    "click": 5,
+    "wheelGap": 18,
+    "jumpGap": 17,
+    "scrollGap": 18,
+    "scrollP95": 18
+   },
+   "runs": [
+    {
+     "firstByte": 13,
+     "firstPaint": 972,
+     "visible": 972,
+     "parsed": 586,
+     "usable": 996,
+     "longestTask": 0,
+     "elements": 131624,
+     "click": 5,
+     "clicks": [
+      5,
+      3,
+      5,
+      3,
+      3
+     ],
+     "scrolled": 148500,
+     "wheelGap": 18,
+     "jumpGap": 17,
+     "load": "2.19",
+     "scrollGap": 18,
+     "scrollP95": 18,
+     "frames": 173,
+     "errors": []
+    }
+   ]
+  }
+ }
+}

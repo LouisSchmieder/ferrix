@@ -1,0 +1,210 @@
+{
+ "/a/multi?lazy": {
+  "cached": {
+   "started": 7.30078125,
+   "html": 5341529,
+   "brotli5": 293105,
+   "brotli11": 236084,
+   "idle": 51.61328125,
+   "peak1": 59.125,
+   "peak10": 364.90625,
+   "after": 364.90625,
+   "log": [
+    "diff without highlighting: 9.754864ms",
+    "multi: 184 files, 15542 lines, 10752 changed, 676 hunks, computed in 3.941909572s"
+   ]
+  },
+  "cold": {
+   "started": 7.31640625,
+   "peak1": 57.1953125,
+   "peak10": 160.09375,
+   "after": 130.796875,
+   "log": [
+    "diff without highlighting: 9.830204ms",
+    "multi: 184 files, 15542 lines, 10752 changed, 676 hunks, computed in 3.969720925s"
+   ]
+  }
+ },
+ "/b/multi?lazy": {
+  "cached": {
+   "started": 7.35546875,
+   "html": 2971911,
+   "brotli5": 240875,
+   "brotli11": 192152,
+   "idle": 32.62890625,
+   "peak1": 35.8203125,
+   "peak10": 148.1171875,
+   "after": 148.1171875,
+   "log": [
+    "diff without highlighting: 9.803019ms",
+    "multi: 184 files, 15542 lines, 10752 changed, 676 hunks, computed in 3.938856842s"
+   ]
+  },
+  "cold": {
+   "started": 7.484375,
+   "peak1": 34.3359375,
+   "peak10": 99.65625,
+   "after": 99.65625,
+   "log": [
+    "diff without highlighting: 9.709623ms",
+    "multi: 184 files, 15542 lines, 10752 changed, 676 hunks, computed in 3.934147899s"
+   ]
+  }
+ },
+ "/a/single?lazy": {
+  "cached": {
+   "started": 7.484375,
+   "html": 6705962,
+   "brotli5": 418544,
+   "brotli11": 329710,
+   "idle": 69.08984375,
+   "peak1": 78.38671875,
+   "peak10": 408.80859375,
+   "after": 292.29296875,
+   "log": [
+    "diff without highlighting: 27.817769ms",
+    "single: 1 files, 17352 lines, 10529 changed, 858 hunks, computed in 9.98510364s"
+   ]
+  },
+  "cold": {
+   "started": 7.41796875,
+   "peak1": 76.05859375,
+   "peak10": 462.07421875,
+   "after": 462.07421875,
+   "log": [
+    "diff without highlighting: 27.844329ms",
+    "single: 1 files, 17352 lines, 10529 changed, 858 hunks, computed in 9.904164467s"
+   ]
+  }
+ },
+ "/b/single?lazy": {
+  "cached": {
+   "started": 7.3203125,
+   "html": 4057534,
+   "brotli5": 363652,
+   "brotli11": 280396,
+   "idle": 47.76171875,
+   "peak1": 51.6875,
+   "peak10": 180.25390625,
+   "after": 151.828125,
+   "log": [
+    "diff without highlighting: 28.391298ms",
+    "single: 1 files, 17352 lines, 10529 changed, 858 hunks, computed in 9.879033755s"
+   ]
+  },
+  "cold": {
+   "started": 7.51171875,
+   "peak1": 51.76171875,
+   "peak10": 376.8515625,
+   "after": 376.8515625,
+   "log": [
+    "diff without highlighting: 28.406389ms",
+    "single: 1 files, 17352 lines, 10529 changed, 858 hunks, computed in 9.802924874s"
+   ]
+  }
+ },
+ "/a/multi": {
+  "cached": {
+   "started": 7.44921875,
+   "html": 5302711,
+   "brotli5": 290864,
+   "brotli11": 234461,
+   "idle": 50.87890625,
+   "peak1": 59.390625,
+   "peak10": 358.3984375,
+   "after": 358.3984375,
+   "log": [
+    "diff without highlighting: 10.164424ms",
+    "multi: 184 files, 15542 lines, 10752 changed, 676 hunks, computed in 4.13190005s"
+   ]
+  },
+  "cold": {
+   "started": 7.4375,
+   "peak1": 56.04296875,
+   "peak10": 163.2734375,
+   "after": 163.2734375,
+   "log": [
+    "diff without highlighting: 9.716481ms",
+    "multi: 184 files, 15542 lines, 10752 changed, 676 hunks, computed in 3.937734689s"
+   ]
+  }
+ },
+ "/b/multi": {
+  "cached": {
+   "started": 7.29296875,
+   "html": 2933093,
+   "brotli5": 238598,
+   "brotli11": 190525,
+   "idle": 31.98046875,
+   "peak1": 35.5859375,
+   "peak10": 145.3203125,
+   "after": 145.3203125,
+   "log": [
+    "diff without highlighting: 9.834381ms",
+    "multi: 184 files, 15542 lines, 10752 changed, 676 hunks, computed in 3.916608327s"
+   ]
+  },
+  "cold": {
+   "started": 7.34375,
+   "peak1": 32.8125,
+   "peak10": 84.93359375,
+   "after": 84.93359375,
+   "log": [
+    "diff without highlighting: 9.782673ms",
+    "multi: 184 files, 15542 lines, 10752 changed, 676 hunks, computed in 3.932776557s"
+   ]
+  }
+ },
+ "/a/single": {
+  "cached": {
+   "started": 7.2890625,
+   "html": 6661371,
+   "brotli5": 415700,
+   "brotli11": 327908,
+   "idle": 69.10546875,
+   "peak1": 79.28125,
+   "peak10": 424.05078125,
+   "after": 292.19921875,
+   "log": [
+    "diff without highlighting: 28.549798ms",
+    "single: 1 files, 17352 lines, 10529 changed, 858 hunks, computed in 9.902497165s"
+   ]
+  },
+  "cold": {
+   "started": 7.5625,
+   "peak1": 76.0390625,
+   "peak10": 440.7890625,
+   "after": 427.6796875,
+   "log": [
+    "diff without highlighting: 27.730679ms",
+    "single: 1 files, 17352 lines, 10529 changed, 858 hunks, computed in 9.868682464s"
+   ]
+  }
+ },
+ "/b/single": {
+  "cached": {
+   "started": 7.3125,
+   "html": 4012943,
+   "brotli5": 360703,
+   "brotli11": 278387,
+   "idle": 47.5703125,
+   "peak1": 49.875,
+   "peak10": 174.859375,
+   "after": 120.06640625,
+   "log": [
+    "diff without highlighting: 28.860409ms",
+    "single: 1 files, 17352 lines, 10529 changed, 858 hunks, computed in 9.861753574s"
+   ]
+  },
+  "cold": {
+   "started": 7.44140625,
+   "peak1": 51.5234375,
+   "peak10": 355.90234375,
+   "after": 350.53515625,
+   "log": [
+    "diff without highlighting: 28.403239ms",
+    "single: 1 files, 17352 lines, 10529 changed, 858 hunks, computed in 10.00241109s"
+   ]
+  }
+ }
+}
