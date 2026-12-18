@@ -60,12 +60,21 @@ Formatting and lints are checked separately:
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+scripts/check-silenced-lints
 ```
+
+The last command needs Perl 5.36 or newer. It rejects code under `crates/*/src` that silences a Clippy lint with `allow` or `expect`.
 
 Dependencies are checked with [cargo-deny](https://github.com/EmbarkStudios/cargo-deny), in the version pinned in `.github/actions/install-cargo-deny/action.yml`:
 
 ```sh
 cargo deny --locked check
+```
+
+The GitHub Actions workflows are checked with [actionlint](https://github.com/rhysd/actionlint), in the version pinned in `.github/actions/install-actionlint/action.yml`. Install [ShellCheck](https://www.shellcheck.net/) as well; without it, actionlint skips the shell code in the workflows, which CI does check:
+
+```sh
+actionlint
 ```
 
 ### Database queries

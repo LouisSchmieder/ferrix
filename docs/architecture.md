@@ -197,7 +197,7 @@ Tests run against real components instead of mocks.
 
 GitHub Actions, with the same commands as on a developer's machine:
 
-- **Pull request, required:** format, clippy, `cargo test`, WASM build, sqlx metadata up to date, `cargo deny`
+- **Pull request, required:** format, clippy, no silenced Clippy lints, `cargo test`, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
 - **Pull request, separate job:** browser tests and budgets
 - **Daily:** check for newly published vulnerabilities
 - **Version tag:** build the release

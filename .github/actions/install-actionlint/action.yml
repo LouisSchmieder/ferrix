@@ -1,0 +1,19 @@
+name: Install actionlint
+description: Installs a pinned actionlint release after verifying its checksum
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 1.7.12
+        SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      run: |
+        archive="actionlint_${VERSION}_linux_amd64.tar.gz"
+        directory="$(mktemp -d "${RUNNER_TEMP}/actionlint.XXXXXX")"
+        cd "${directory}"
+        curl --fail --silent --show-error --location --retry 3 --output "${archive}" \
+          "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${archive}"
+        echo "${SHA256}  ${archive}" | sha256sum --check
+        tar --extract --gzip --file "${archive}" actionlint
+        echo "${directory}" >> "${GITHUB_PATH}"
