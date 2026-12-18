@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# All measurements, strictly one after another. Set PIN to a command such as
+# "taskset -c 0-7" to keep them on quiet cores.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+eager=(/a/multi /b/multi /a/single /b/single)
+lazy=("${eager[@]/%/?lazy}")
+LABEL=lazy ${PIN:-} node measure/browser.mjs chromium 5 4 "${lazy[@]}"
+LABEL=eager ${PIN:-} node measure/browser.mjs chromium 5 4 "${eager[@]}"
+LABEL=all ${PIN:-} node measure/browser.mjs firefox 1 1 "${lazy[@]}" "${eager[@]}"
+${PIN:-} node measure/server.mjs "${eager[@]}"

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Recreates testdata/ from the public repositories. Usage: ./fetch-testdata <dir for clones>
+set -euo pipefail
+out=$(cd "$(dirname "$0")" && pwd)/testdata
+work=$1
+mkdir -p "$work"
+[[ -d $work/tauri ]] || git clone -q --bare --filter=blob:none https://github.com/tauri-apps/tauri.git "$work/tauri"
+[[ -d $work/ts ]] || git clone -q --bare --filter=blob:none https://github.com/microsoft/TypeScript.git "$work/ts"
+
+extract() { # repo, before, after, target, pathspecs...
+  local repo=$1 before=$2 after=$3 target=$4
+  shift 4
+  rm -rf "${out:?}/$target"
+  local side rev files
+  for side in before after; do
+    [[ $side == before ]] && rev=$before || rev=$after
+    [[ $side == before ]] && filter=a || filter=d
+    mkdir -p "$out/$target/$side"
+    mapfile -t files < <(git -C "$repo" diff --name-only --no-renames --diff-filter="$filter" "$before" "$after" -- "$@")
+    git -C "$repo" archive "$rev" "${files[@]}" | tar -x -C "$out/$target/$side"
+  done
+}
+
+extract "$work/tauri" tauri-v2.5.0 tauri-v2.8.0 multi \
+  '*.rs' '*.ts' '*.js' '*.kt' '*.swift' '*.toml' '*.yml' '*.html' '*.css' ':!*bundle*'
+extract "$work/ts" v5.3.2 v5.9.2 single src/compiler/checker.ts

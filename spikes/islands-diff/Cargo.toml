@@ -1,0 +1,58 @@
+# Throwaway measurement for issue #74. Not part of the Ferrix workspace.
+[workspace]
+
+[package]
+name = "islands-diff"
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "islands-diff"
+required-features = ["ssr"]
+
+[dependencies]
+leptos = { version = "=0.8.23", features = ["islands"] }
+wasm-bindgen = "=0.2.129"
+serde = { version = "1", features = ["derive"] }
+web-sys = { version = "0.3", features = ["Element", "HtmlElement", "HtmlTextAreaElement", "MouseEvent", "DomTokenList", "Document"] }
+
+any_spawner = { version = "0.3", features = ["tokio"], optional = true }
+leptos_axum = { version = "0.8", optional = true }
+axum = { version = "0.8", optional = true }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"], optional = true }
+tower-http = { version = "0.6", features = ["fs"], optional = true }
+similar = { version = "3", optional = true }
+syntect = { version = "5.3", default-features = false, features = ["default-onig"], optional = true }
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-onig"], optional = true }
+
+[features]
+# The WASM build gets exactly one variant, so that its size can be recorded.
+hydrate = ["leptos/hydrate"]
+variant-a = []
+variant-b = []
+ssr = [
+  "variant-a",
+  "variant-b",
+  "dep:any_spawner",
+  "dep:axum",
+  "dep:leptos_axum",
+  "dep:similar",
+  "dep:syntect",
+  "dep:tokio",
+  "dep:tower-http",
+  "dep:two-face",
+  "leptos/ssr",
+]
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
