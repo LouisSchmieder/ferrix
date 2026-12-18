@@ -26,7 +26,7 @@ struct Diff {
     slowest_file_ms: f64,
     slowest_file: String,
     html_bytes: usize,
-    languages: BTreeMap<String, Language>,
+    by_extension: BTreeMap<String, Language>,
 }
 
 #[derive(Serialize, Default)]
@@ -38,7 +38,8 @@ struct Language {
     code_lines: usize,
     coloured_lines: usize,
     tokens: usize,
-    median_ms: f64,
+    /// Sum over the files of the median time of each.
+    sum_of_medians_ms: f64,
 }
 
 fn main() {
@@ -74,11 +75,9 @@ fn measure(dir: &Path, runs: usize) -> Diff {
         let started = Instant::now();
         for (index, (path, text)) in files.iter().enumerate() {
             let started = Instant::now();
-            let lines = highlight::highlight(path, text);
+            let _lines = highlight::highlight(path, text);
             if run > 0 {
                 times[index].push(ms(started));
-            } else {
-                drop(lines);
             }
         }
         if run == 0 {
@@ -95,10 +94,10 @@ fn measure(dir: &Path, runs: usize) -> Diff {
             result.slowest_file = path.display().to_string();
         }
         let extension = path.extension().unwrap().to_str().unwrap();
-        let language = result.languages.entry(extension.to_owned()).or_default();
+        let language = result.by_extension.entry(extension.to_owned()).or_default();
         language.files += 1;
         language.bytes += text.len();
-        language.median_ms += time;
+        language.sum_of_medians_ms += time;
         let html = highlight::highlight(path, text);
         assert_eq!(html.len(), text.lines().count(), "{path:?}");
         for (html, line) in html.iter().zip(text.lines()) {

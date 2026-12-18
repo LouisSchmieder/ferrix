@@ -24,7 +24,7 @@ fn escape(text: &str, html: &mut String) {
     }
 }
 
-fn line_end(line: &str) -> &str {
+fn trim_line_end(line: &str) -> &str {
     line.trim_end_matches(['\n', '\r'])
 }
 
@@ -85,7 +85,7 @@ mod engine {
             .map(|line| {
                 let mut html = String::with_capacity(line.len() * 2);
                 for (style, token) in highlighter.highlight_line(line, &SYNTAXES).unwrap() {
-                    let token = line_end(token);
+                    let token = trim_line_end(token);
                     let plain = Some(style.foreground) == default && style.font_style.is_empty();
                     if plain || token.trim().is_empty() {
                         escape(token, &mut html);
@@ -165,7 +165,7 @@ mod engine {
         let mut start = 0;
         text.split_inclusive('\n')
             .map(|line| {
-                let end = start + line_end(line).len();
+                let end = start + trim_line_end(line).len();
                 let mut html = String::with_capacity(line.len() * 2);
                 let mut position = start;
                 while let Some(token) = tokens.peek().filter(|token| (token.start as usize) < end) {
@@ -209,7 +209,7 @@ mod engine {
     pub fn highlight(_: &Path, text: &str) -> Vec<String> {
         let html = |line| {
             let mut html = String::new();
-            escape(line_end(line), &mut html);
+            escape(trim_line_end(line), &mut html);
             html
         };
         text.split_inclusive('\n').map(html).collect()

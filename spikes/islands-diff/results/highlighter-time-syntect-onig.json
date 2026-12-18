@@ -14,7 +14,7 @@
       "slowest_file_ms": 152.424926,
       "slowest_file": "crates/tauri-runtime-wry/src/lib.rs",
       "html_bytes": 8676583,
-      "languages": {
+      "by_extension": {
         "js": {
           "files": 15,
           "bytes": 41035,
@@ -22,7 +22,7 @@
           "code_lines": 1330,
           "coloured_lines": 1017,
           "tokens": 4042,
-          "median_ms": 62.250034
+          "sum_of_medians_ms": 62.250034
         },
         "kt": {
           "files": 2,
@@ -31,7 +31,7 @@
           "code_lines": 11,
           "coloured_lines": 7,
           "tokens": 15,
-          "median_ms": 0.2921
+          "sum_of_medians_ms": 0.2921
         },
         "rs": {
           "files": 266,
@@ -40,7 +40,7 @@
           "code_lines": 115462,
           "coloured_lines": 80911,
           "tokens": 219485,
-          "median_ms": 3355.635747999999
+          "sum_of_medians_ms": 3355.635747999999
         },
         "swift": {
           "files": 2,
@@ -49,7 +49,7 @@
           "code_lines": 127,
           "coloured_lines": 93,
           "tokens": 268,
-          "median_ms": 2.055618
+          "sum_of_medians_ms": 2.055618
         },
         "toml": {
           "files": 30,
@@ -58,7 +58,7 @@
           "code_lines": 1712,
           "coloured_lines": 1509,
           "tokens": 7147,
-          "median_ms": 19.905907999999997
+          "sum_of_medians_ms": 19.905907999999997
         },
         "ts": {
           "files": 30,
@@ -67,7 +67,7 @@
           "code_lines": 12717,
           "coloured_lines": 10671,
           "tokens": 25086,
-          "median_ms": 323.177559
+          "sum_of_medians_ms": 323.177559
         },
         "yml": {
           "files": 14,
@@ -76,7 +76,7 @@
           "code_lines": 1926,
           "coloured_lines": 1906,
           "tokens": 3705,
-          "median_ms": 51.485292
+          "sum_of_medians_ms": 51.485292
         }
       }
     },
@@ -92,7 +92,7 @@
       "slowest_file_ms": 5139.726342,
       "slowest_file": "src/compiler/checker.ts",
       "html_bytes": 9678059,
-      "languages": {
+      "by_extension": {
         "ts": {
           "files": 2,
           "bytes": 6042786,
@@ -100,7 +100,7 @@
           "code_lines": 96729,
           "coloured_lines": 72718,
           "tokens": 233998,
-          "median_ms": 9883.030389
+          "sum_of_medians_ms": 9883.030389
         }
       }
     }

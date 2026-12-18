@@ -4,7 +4,7 @@
 # NAMES limits the run to some highlighters and adds their rows to the existing tables.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-read -ra all <<< "${NAMES:-none syntect-onig syntect-fancy arborium-few arborium-common arborium-all}"
+read -ra names <<< "${NAMES:-none syntect-onig syntect-fancy arborium-few arborium-common arborium-all}"
 pin=${PIN:-}
 features() { [[ $1 == none ]] && echo ssr || echo "ssr,$1"; }
 
@@ -14,7 +14,7 @@ builds=results/highlighter-builds.tsv
 export LC_ALL=C
 TIMEFORMAT=$'%R\t%U\t%S'
 for run in 1 2 3; do
-  for name in "${all[@]}"; do
+  for name in "${names[@]}"; do
     rm -rf "target/highlighter/$name"
     load=$(cut -d' ' -f1 /proc/loadavg)
     seconds=$( { time $pin cargo build --release --locked --offline --features "$(features "$name")" \
@@ -25,22 +25,22 @@ done
 
 sizes=results/highlighter-sizes.tsv
 [[ -n ${NAMES:-} ]] || printf 'highlighter\tbytes\tstripped_bytes\n' > "$sizes"
-for name in "${all[@]}"; do
+for name in "${names[@]}"; do
   binary=target/highlighter/$name/release/islands-diff
   strip -o target/stripped "$binary"
   printf '%s\t%s\t%s\n' "$name" "$(stat -c %s "$binary")" "$(stat -c %s target/stripped)" | tee -a "$sizes"
   $pin cargo build --release --locked --offline --features "$(features "$name")" \
-    --bin bench-highlight --target-dir "target/highlighter/$name" 2> /dev/null
+    --bin bench-highlight --target-dir "target/highlighter/$name" 2>> "target/build-$name.log"
 done
 
-for name in "${all[@]}"; do
+for name in "${names[@]}"; do
   # One run takes a minute with fancy-regex.
   [[ $name == syntect-fancy ]] && runs=1 || runs=5
   $pin "target/highlighter/$name/release/bench-highlight" $runs > "results/highlighter-time-$name.json"
   echo "timed $name"
 done
 
-for name in "${all[@]}"; do
+for name in "${names[@]}"; do
   [[ $name == syntect-fancy ]] && continue
   SERVER=target/highlighter/$name/release/islands-diff LABEL=highlighter-$name \
     $pin node measure/server.mjs '/b/multi?lazy' '/b/single?lazy'
