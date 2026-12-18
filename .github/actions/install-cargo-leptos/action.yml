@@ -1,0 +1,41 @@
+name: Install cargo-leptos
+description: Installs pinned releases of cargo-leptos, wasm-bindgen and wasm-opt after verifying their checksums
+
+# cargo-leptos would download wasm-bindgen and wasm-opt by itself, but without a checksum. It prefers those in `PATH`.
+# A new version of cargo-leptos also goes into `README.md`. Its `src/config/version.rs` names the matching wasm-opt.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        LEPTOS_VERSION: 0.3.11
+        LEPTOS_SHA256: 149b88535fd8f44321da0d667fecc445c15af35f62931b2091687445297cc9e0
+        BINDGEN_VERSION: 0.2.130
+        BINDGEN_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+        BINARYEN_VERSION: version_123
+        BINARYEN_SHA256: e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe
+      run: |
+        package="$(cargo pkgid wasm-bindgen)"
+        library="${package##*@}"
+        if [[ "${library}" != "${BINDGEN_VERSION}" ]]; then
+          echo "::error::wasm-bindgen is pinned to ${BINDGEN_VERSION}, but Cargo.lock contains ${library}. Change BINDGEN_VERSION and BINDGEN_SHA256 in .github/actions/install-cargo-leptos/action.yml."
+          exit 1
+        fi
+        directory="$(mktemp -d "${RUNNER_TEMP}/cargo-leptos.XXXXXX")"
+        cd "${directory}"
+        # Arguments: URL, checksum, path of the program in the archive
+        install_program() {
+          curl --fail --silent --show-error --location --retry 3 --output archive.tar.gz "$1"
+          echo "$2  archive.tar.gz" | sha256sum --check
+          tar --extract --gzip --file archive.tar.gz "$3"
+          echo "${directory}/$(dirname "$3")" >> "${GITHUB_PATH}"
+        }
+        install_program \
+          "https://github.com/leptos-rs/cargo-leptos/releases/download/v${LEPTOS_VERSION}/cargo-leptos-x86_64-unknown-linux-musl.tar.gz" \
+          "${LEPTOS_SHA256}" cargo-leptos-x86_64-unknown-linux-musl/cargo-leptos
+        install_program \
+          "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${BINDGEN_VERSION}/wasm-bindgen-${BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+          "${BINDGEN_SHA256}" "wasm-bindgen-${BINDGEN_VERSION}-x86_64-unknown-linux-musl/wasm-bindgen"
+        install_program \
+          "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz" \
+          "${BINARYEN_SHA256}" "binaryen-${BINARYEN_VERSION}/bin/wasm-opt"

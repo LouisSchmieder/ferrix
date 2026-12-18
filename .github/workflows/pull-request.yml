@@ -91,6 +91,24 @@ jobs:
           cargo build --package ferrix-types --package ferrix-web
           --features ferrix-web/hydrate --target wasm32-unknown-unknown
 
+  budgets:
+    name: Budgets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/install-cargo-leptos
+      - uses: ./.github/actions/install-cargo-nextest
+      - run: docker compose up --detach --wait
+      - run: cargo leptos build --release --precompress
+      - run: scripts/check-budgets
+      # The only job with a release build, so it also tests what only release builds contain. Comes
+      # last, because it builds the binary again, with features that only tests need.
+      - run: cargo nextest run --release --package ferrix-server
+
   workflows:
     name: Workflows
     runs-on: ubuntu-24.04
