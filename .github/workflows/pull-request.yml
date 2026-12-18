@@ -49,6 +49,31 @@ jobs:
       - run: docker compose up --detach --wait
       - run: cargo test
 
+  sqlx-metadata:
+    name: sqlx metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/install-sqlx-cli
+      - run: docker compose up --detach --wait
+      - name: Compare the metadata with the migrated schema
+        env:
+          DATABASE_URL: postgres://ferrix:ferrix@127.0.0.1:5432/ferrix_sqlx
+        run: |
+          cargo sqlx database setup --source crates/ferrix-db/migrations
+          cargo sqlx prepare --workspace --check -- --all-targets
+      # `--check` only warns about unused files. It leaves the metadata it generated in `target`.
+      - name: Reject unused metadata
+        run: |
+          if ! diff --recursive --brief target/sqlx-prepare-check .sqlx; then
+            echo "::error::.sqlx contains files that no query uses. Update it as described under \"Database queries\" in README.md."
+            exit 1
+          fi
+
   wasm:
     name: WASM build
     runs-on: ubuntu-24.04
