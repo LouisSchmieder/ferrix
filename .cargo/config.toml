@@ -1,0 +1,4 @@
+[env]
+# cargo-leptos sets this as well. Leptos reads it while compiling to decide how the page refers to
+# the WASM, so plain `cargo` needs the same value. It matches `output-name` in `Cargo.toml`.
+LEPTOS_OUTPUT_NAME = "ferrix"

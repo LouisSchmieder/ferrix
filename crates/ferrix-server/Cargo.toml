@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 axum = "0.8.9"
 ferrix-db = { path = "../ferrix-db" }
+ferrix-web = { path = "../ferrix-web", features = ["ssr"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["net", "rt-multi-thread"] }
 tower-http = { version = "0.7.1", features = ["trace"] }

@@ -1,0 +1,32 @@
+[package]
+name = "ferrix-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Leptos pages and islands"
+
+[lib]
+# `cdylib` is the WASM for the browser, `rlib` the library for the server.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The two builds of this crate: the islands as WASM for the browser, and the pages for the server.
+hydrate = ["dep:wasm-bindgen", "leptos/hydrate"]
+ssr = ["dep:any_spawner", "dep:axum", "dep:leptos_axum", "dep:tower-http", "leptos/ssr"]
+
+[dependencies]
+any_spawner = { version = "0.3.0", features = ["tokio"], optional = true }
+axum = { version = "0.8.9", optional = true }
+leptos = { version = "0.8.23", features = ["islands"] }
+leptos_axum = { version = "0.8.10", optional = true }
+tower-http = { version = "0.7.1", features = ["fs", "set-header"], optional = true }
+wasm-bindgen = { version = "0.2.129", optional = true }
+
+[dev-dependencies]
+tokio = { version = "1.54.2", features = ["macros", "rt"] }
+tower = { version = "0.5.3", features = ["util"] }
+
+[lints]
+workspace = true

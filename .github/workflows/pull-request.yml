@@ -87,7 +87,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: cargo build --package ferrix-types --target wasm32-unknown-unknown
+      - run: >-
+          cargo build --package ferrix-types --package ferrix-web
+          --features ferrix-web/hydrate --target wasm32-unknown-unknown
 
   workflows:
     name: Workflows

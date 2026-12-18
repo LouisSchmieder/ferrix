@@ -121,8 +121,9 @@ if ((${#packages[@]})); then
   run 'tests' cargo nextest run --no-tests=pass "${packages[@]}"
   # nextest does not run doc tests. The whole workspace, because Cargo rejects a package without a library.
   run 'doc tests' cargo test --workspace --doc
-  if [[ " ${packages[*]} " =~ \ (--workspace|ferrix-types)\  ]]; then
-    run 'WASM build' cargo build --package ferrix-types --target wasm32-unknown-unknown
+  if [[ " ${packages[*]} " =~ \ (--workspace|ferrix-types|ferrix-web)\  ]]; then
+    run 'WASM build' cargo build --package ferrix-types --package ferrix-web \
+      --features ferrix-web/hydrate --target wasm32-unknown-unknown
   fi
 fi
 queries_changed && run 'sqlx metadata' check_metadata

@@ -324,3 +324,106 @@ fn requests_are_logged() {
     assert_eq!(entry["span"]["method"], "GET");
     assert_eq!(entry["span"]["uri"], "/-/health");
 }
+
+/// The paths of the WASM, JavaScript and CSS that the start page refers to.
+fn asset_paths(page: &str) -> Vec<String> {
+    page.split('"')
+        .filter(|part| part.starts_with("/-/assets/"))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn the_start_page_shows_the_product_name_and_loads_an_island() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+
+    let response = server.get("/");
+
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        response.headers()["content-type"],
+        "text/html; charset=utf-8"
+    );
+    let page = response.text().expect("a page");
+    assert!(page.contains("<h1>Ferrix</h1>"), "{page}");
+    assert!(page.contains("<title>Ferrix</title>"), "{page}");
+    assert!(page.contains("<leptos-island"), "{page}");
+    // The script that starts the islands, which Leptos only sends if asked to.
+    assert!(page.contains("hydrateIslands"), "{page}");
+    let assets = asset_paths(&page);
+    for extension in ["js", "wasm", "css"] {
+        // The names that cargo-leptos gives the files; release builds add a hash.
+        #[cfg(debug_assertions)]
+        assert!(
+            assets.contains(&format!("/-/assets/ferrix.{extension}")),
+            "{page}"
+        );
+        #[cfg(not(debug_assertions))]
+        assert!(
+            assets.iter().any(|path| path.ends_with(extension)),
+            "{page}"
+        );
+    }
+}
+
+/// Holds with and without built assets, because the file never exists.
+#[cfg(debug_assertions)]
+#[test]
+fn a_development_build_does_not_let_browsers_keep_assets() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+
+    let response = server.get("/-/assets/missing.js");
+
+    assert_eq!(response.status(), 404);
+    assert_eq!(response.headers()["cache-control"], "no-cache");
+}
+
+/// Release builds contain the assets, so this needs `cargo nextest run --release`.
+#[cfg(not(debug_assertions))]
+#[test]
+fn a_release_build_serves_every_asset_of_the_start_page_compressed() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+    let assets = asset_paths(&server.get("/").text().expect("a page"));
+    assert!(!assets.is_empty());
+
+    for path in assets {
+        let (_, extension) = path.rsplit_once('.').expect("an extension");
+        let content_type = match extension {
+            "css" => "text/css; charset=utf-8",
+            "js" => "text/javascript; charset=utf-8",
+            "wasm" => "application/wasm",
+            _ => panic!("unexpected asset {path}"),
+        };
+        for (encoding, suffix) in [("br", ".br"), ("gzip", ".gz"), ("identity", "")] {
+            let response = reqwest::blocking::Client::new()
+                .get(format!("http://{}{path}", server.address))
+                .header("accept-encoding", encoding)
+                .send()
+                .expect("the server should answer");
+
+            assert_eq!(response.status(), 200, "{path}");
+            let headers = response.headers();
+            let sent = headers
+                .get("content-encoding")
+                .map_or("identity", |value| value.to_str().expect("text"));
+            assert_eq!(sent, encoding, "{path}");
+            assert_eq!(headers["content-type"], content_type);
+            assert_eq!(
+                headers["cache-control"],
+                "public, max-age=31536000, immutable"
+            );
+            let built = std::fs::read(format!(
+                "{}/../../target/site/pkg/ferrix.{extension}{suffix}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the built asset");
+            assert!(
+                response.bytes().expect("an asset") == built,
+                "{path} as {encoding}"
+            );
+        }
+    }
+}
