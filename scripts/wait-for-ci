@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Waits for the pull request workflow of one commit and prints the result of each job.
+# Usage: scripts/wait-for-ci [commit], by default HEAD. The commit must be pushed.
+# `gh pr checks --watch` is no substitute: right after a push it sees no checks or the old ones.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+commit="$(git rev-parse --verify "${1:-HEAD}^{commit}")" || exit 1
+run=''
+for _ in {1..60}; do
+  run="$(gh run list --workflow pull-request.yml --commit "$commit" --limit 1 --json databaseId --jq '.[].databaseId')"
+  [[ -n "$run" ]] && break
+  sleep 2
+done
+if [[ -z "$run" ]]; then
+  echo "no workflow run for $commit. Is it pushed, and is the pull request open and free of conflicts?" >&2
+  exit 1
+fi
+
+timeout 30m gh run watch "$run" --interval 10 >/dev/null
+gh run view "$run" --json headSha,status,conclusion,url,jobs \
+  --jq '"\(.headSha) \(.status) \(.conclusion) \(.url)", (.jobs[] | "\(.conclusion)\t\(.name)\t\(.url)")'
+[[ "$(gh run view "$run" --json conclusion --jq .conclusion)" = success ]]

@@ -55,7 +55,13 @@ Each database test creates its own database and removes it afterwards. To use an
 FERRIX_TEST_DATABASE_URL=postgres://user:password@localhost:5432/postgres cargo test
 ```
 
-Formatting and lints are checked separately:
+Before a commit, this runs the checks that the changes on your branch affect, with the tests of the changed crates and of those that depend on them:
+
+```sh
+scripts/check
+```
+
+It compares with `origin/main` and needs [jq](https://jqlang.org/). `scripts/check --all` runs everything, as CI does. The checks can also be run one by one. Formatting and lints:
 
 ```sh
 cargo fmt --check
