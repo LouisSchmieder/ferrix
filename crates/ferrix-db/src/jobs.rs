@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
-use std::io;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,12 +13,12 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use sqlx::types::{Json, Uuid};
-use sqlx::{PgConnection, PgPool, PgTransaction};
+use sqlx::{PgConnection, PgTransaction};
 use time::OffsetDateTime;
 use tokio::task::JoinSet;
-use tokio::time::{Instant, timeout_at};
 use tracing::{error, warn};
 
+use crate::Database;
 use crate::events::JOB_KIND_PREFIX;
 
 /// How often a job is tried if its kind does not set its own number.
@@ -156,8 +155,6 @@ pub struct WorkerSettings {
     pub retry_delay: Duration,
     /// The longest delay between two attempts.
     pub max_retry_delay: Duration,
-    /// How long the worker waits for an answer of the database before it tries again.
-    pub database_timeout: Duration,
     /// How often old failed jobs and old events are deleted.
     pub clean_up_interval: Duration,
     /// How long failed jobs and events are kept.
@@ -173,7 +170,6 @@ impl Default for WorkerSettings {
             extension_interval: Duration::from_secs(20),
             retry_delay: Duration::from_secs(10),
             max_retry_delay: Duration::from_secs(60 * 60),
-            database_timeout: Duration::from_secs(5),
             clean_up_interval: Duration::from_secs(60 * 60),
             retention: Duration::from_secs(30 * 24 * 60 * 60),
         }
@@ -182,7 +178,7 @@ impl Default for WorkerSettings {
 
 /// Runs jobs in the background. Several workers can share a database.
 pub struct Worker {
-    pool: PgPool,
+    database: Database,
     handlers: HashMap<String, Handler>,
     /// The kinds that have a handler, in the form that the queries need.
     kinds: Vec<String>,
@@ -200,11 +196,11 @@ struct ReservedJob {
 }
 
 impl Worker {
-    pub fn new(pool: PgPool, handlers: Handlers, settings: WorkerSettings) -> Self {
+    pub fn new(database: Database, handlers: Handlers, settings: WorkerSettings) -> Self {
         let Handlers(handlers) = handlers;
         let kinds = handlers.keys().cloned().collect();
         Self {
-            pool,
+            database,
             handlers,
             kinds,
             settings,
@@ -232,10 +228,9 @@ impl Worker {
     /// Skips rows that another worker is deleting at the same time.
     async fn delete_old_failed_jobs(&self) -> Result<(), sqlx::Error> {
         loop {
-            let deleted = limited(
-                &self.pool,
-                self.settings.database_timeout,
-                async |connection| {
+            let deleted = self
+                .database
+                .query(async |connection| {
                     sqlx::query!(
                         "DELETE FROM jobs WHERE id = ANY(ARRAY(
                          SELECT id FROM jobs
@@ -248,9 +243,8 @@ impl Worker {
                     )
                     .execute(connection)
                     .await
-                },
-            )
-            .await?;
+                })
+                .await?;
             if deleted.rows_affected() < u64::from(CLEAN_UP_BATCH) {
                 return Ok(());
             }
@@ -260,10 +254,9 @@ impl Worker {
     /// Does not affect the jobs of these events, which have their own copy of the payload.
     async fn delete_old_events(&self) -> Result<(), sqlx::Error> {
         loop {
-            let deleted = limited(
-                &self.pool,
-                self.settings.database_timeout,
-                async |connection| {
+            let deleted = self
+                .database
+                .query(async |connection| {
                     sqlx::query!(
                         "DELETE FROM events WHERE id = ANY(ARRAY(
                          SELECT id FROM events
@@ -276,9 +269,8 @@ impl Worker {
                     )
                     .execute(connection)
                     .await
-                },
-            )
-            .await?;
+                })
+                .await?;
             if deleted.rows_affected() < u64::from(CLEAN_UP_BATCH) {
                 return Ok(());
             }
@@ -309,7 +301,7 @@ impl Worker {
                             if let Some(handler) = self.handlers.get(job.kind.as_str()) {
                                 let id = job.id;
                                 let task = running.spawn(attempt(
-                                    self.pool.clone(),
+                                    self.database.clone(),
                                     handler.clone(),
                                     job,
                                     self.settings.clone(),
@@ -341,10 +333,9 @@ impl Worker {
     }
 
     async fn warn_about_unknown_kinds(&self) -> Result<(), sqlx::Error> {
-        let unknown = limited(
-            &self.pool,
-            self.settings.database_timeout,
-            async |connection| {
+        let unknown = self
+            .database
+            .query(async |connection| {
                 sqlx::query!(
                     r#"SELECT kind, count(*) AS "count!" FROM jobs
                WHERE failed_at IS NULL AND kind <> ALL($1)
@@ -353,9 +344,8 @@ impl Worker {
                 )
                 .fetch_all(connection)
                 .await
-            },
-        )
-        .await?;
+            })
+            .await?;
         for jobs in unknown {
             warn!(
                 kind = jobs.kind,
@@ -371,10 +361,9 @@ impl Worker {
     async fn fail_abandoned(&self, own_ids: &[i64]) -> Result<(), sqlx::Error> {
         const ABANDONED: &str = "the reservation expired during the last attempt";
 
-        let abandoned = limited(
-            &self.pool,
-            self.settings.database_timeout,
-            async |connection| {
+        let abandoned = self
+            .database
+            .query(async |connection| {
                 sqlx::query!(
                     r#"WITH abandoned AS MATERIALIZED (
                        SELECT id FROM jobs
@@ -397,9 +386,8 @@ impl Worker {
                 )
                 .fetch_all(connection)
                 .await
-            },
-        )
-        .await?;
+            })
+            .await?;
         for job in abandoned {
             error!(
                 id = job.id,
@@ -419,10 +407,8 @@ impl Worker {
         limit: usize,
         own_ids: &[i64],
     ) -> Result<Vec<ReservedJob>, sqlx::Error> {
-        limited(
-            &self.pool,
-            self.settings.database_timeout,
-            async |connection| {
+        self.database
+            .query(async |connection| {
                 sqlx::query_as!(
                     ReservedJob,
                     r#"WITH due AS MATERIALIZED (
@@ -452,13 +438,12 @@ impl Worker {
                 )
                 .fetch_all(connection)
                 .await
-            },
-        )
-        .await
+            })
+            .await
     }
 }
 
-async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: WorkerSettings) {
+async fn attempt(database: Database, handler: Handler, job: ReservedJob, settings: WorkerSettings) {
     let ReservedJob {
         id,
         kind,
@@ -474,10 +459,11 @@ async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: Wor
             result = &mut handler => break result,
             () = tokio::time::sleep(pause) => {}
         }
-        let extended = limited(&pool, settings.database_timeout, async |connection| {
-            extend(connection, id, reservation_id, settings.reservation).await
-        })
-        .await;
+        let extended = database
+            .query(async |connection| {
+                extend(connection, id, reservation_id, settings.reservation).await
+            })
+            .await;
         match extended {
             Ok(true) => pause = settings.extension_interval,
             // The job belongs to another worker or has failed. Returning aborts the handler.
@@ -496,7 +482,7 @@ async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: Wor
     };
     // PostgreSQL cannot store the character NUL.
     let result = result.map_err(|error| error.replace('\0', "\u{fffd}"));
-    let stored = store_persistently(&pool, &settings, id, &kind, reservation_id, &result).await;
+    let stored = store_persistently(&database, &settings, id, &kind, reservation_id, &result).await;
     match result {
         Ok(()) if stored => {}
         Ok(()) => warn!(id, kind, "a job was completed after losing its reservation"),
@@ -527,7 +513,7 @@ enum Answer {
 /// counts as the one that stored it. That is a guess only if the reservation expired in the
 /// meantime and another worker completed the job.
 async fn store_persistently(
-    pool: &PgPool,
+    database: &Database,
     settings: &WorkerSettings,
     id: i64,
     kind: &str,
@@ -537,14 +523,15 @@ async fn store_persistently(
     let mut unanswered = false;
     loop {
         let mut sent = false;
-        let answer = limited(pool, settings.database_timeout, async |connection| {
-            sent = true;
-            match result {
-                Ok(()) => complete(connection, id, reservation_id).await,
-                Err(error) => fail(connection, id, reservation_id, error, settings).await,
-            }
-        })
-        .await;
+        let answer = database
+            .query(async |connection| {
+                sent = true;
+                match result {
+                    Ok(()) => complete(connection, id, reservation_id).await,
+                    Err(error) => fail(connection, id, reservation_id, error, settings).await,
+                }
+            })
+            .await;
         match answer {
             Ok(Answer::Stored) => return true,
             Ok(Answer::ReservationLost) => return false,
@@ -664,36 +651,4 @@ async fn complete(
     } else {
         Answer::JobGone
     })
-}
-
-/// Runs `query` and gives up after `limit`. Without it, a connection that has silently died would
-/// block the worker for as long as the operating system waits for an answer.
-async fn limited<T>(
-    pool: &PgPool,
-    limit: Duration,
-    query: impl AsyncFnOnce(&mut PgConnection) -> Result<T, sqlx::Error>,
-) -> Result<T, sqlx::Error> {
-    let no_answer = |_| {
-        sqlx::Error::Io(io::Error::new(
-            io::ErrorKind::TimedOut,
-            format!("no answer within {limit:?}"),
-        ))
-    };
-    let deadline = Instant::now() + limit;
-    let mut connection = timeout_at(deadline, pool.acquire())
-        .await
-        .map_err(no_answer)??;
-    match timeout_at(deadline, query(&mut connection)).await {
-        Ok(result) => {
-            // Dropping the connection would return it as well, but the pool tests it first and
-            // has no limit for that. If the limit expires here, the connection is closed.
-            let _ = timeout_at(deadline, connection.return_to_pool()).await;
-            result
-        }
-        Err(elapsed) => {
-            // Closes the connection and frees its place in the pool.
-            drop(connection.detach());
-            Err(no_answer(elapsed))
-        }
-    }
 }

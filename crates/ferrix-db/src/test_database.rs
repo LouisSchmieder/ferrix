@@ -46,9 +46,9 @@ impl TestDatabase {
     /// Creates a database with the current schema.
     pub async fn migrated() -> Result<Self, TestDatabaseError> {
         let database = Self::empty().await?;
-        let pool = crate::connect(&database.url).await?;
-        let migrated = crate::migrate(&pool).await;
-        pool.close().await;
+        let connections = crate::connect(&database.url).await?;
+        let migrated = crate::migrate(&connections).await;
+        connections.close().await;
         migrated?;
         Ok(database)
     }
