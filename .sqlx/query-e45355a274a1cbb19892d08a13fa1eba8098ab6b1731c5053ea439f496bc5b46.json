@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET reservation_id = gen_random_uuid(),\n                             reserved_until = now() + interval '1 hour',\n                             failed_reservations = ARRAY[gen_random_uuid()]",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e45355a274a1cbb19892d08a13fa1eba8098ab6b1731c5053ea439f496bc5b46"
+}

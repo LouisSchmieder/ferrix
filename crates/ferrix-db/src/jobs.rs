@@ -190,6 +190,9 @@ struct ReservedJob {
     kind: String,
     payload: Value,
     reservation_id: Uuid,
+    /// Attempts so far, including the one of this reservation.
+    attempts: i32,
+    max_attempts: i32,
 }
 
 impl Worker {
@@ -426,7 +429,8 @@ impl Worker {
                    reserved_until = now() + make_interval(secs => $3)
                FROM due
                WHERE jobs.id = due.id
-               RETURNING jobs.id, kind, payload, reservation_id AS "reservation_id!""#,
+               RETURNING jobs.id, kind, payload, reservation_id AS "reservation_id!",
+                         attempts, max_attempts"#,
                     &self.kinds,
                     i64::try_from(limit).unwrap_or(i64::MAX),
                     self.settings.reservation.as_secs_f64(),
@@ -445,6 +449,8 @@ async fn attempt(database: Database, handler: Handler, job: ReservedJob, setting
         kind,
         payload,
         reservation_id,
+        attempts,
+        max_attempts,
     } = job;
     let mut handler = pin!(run_handler(handler, payload));
     let mut pause = settings.extension_interval;
@@ -474,52 +480,68 @@ async fn attempt(database: Database, handler: Handler, job: ReservedJob, setting
             }
         }
     };
-    let Err(error) = result else {
-        let completed = persistently(&settings, &kind, "completed", || {
-            database.query(async |connection| complete(connection, id, reservation_id).await)
-        })
-        .await;
-        if !completed {
-            warn!(id, kind, "a job was completed after losing its reservation");
-        }
-        return;
-    };
-
     // PostgreSQL cannot store the character NUL.
-    let error = error.replace('\0', "\u{fffd}");
-    let failed = persistently(&settings, &kind, &error, || {
-        database
-            .query(async |connection| fail(connection, id, reservation_id, &error, &settings).await)
-    })
-    .await;
-    match failed {
-        Some(Failure {
-            attempts,
-            finally: false,
-        }) => warn!(id, kind, attempts, error, "a job failed and will run again"),
-        Some(Failure {
-            attempts,
-            finally: true,
-        }) => error!(id, kind, attempts, error, "a job finally failed"),
-        None => warn!(id, kind, error, "a job failed after losing its reservation"),
+    let result = result.map_err(|error| error.replace('\0', "\u{fffd}"));
+    let stored = store_persistently(&database, &settings, id, &kind, reservation_id, &result).await;
+    match result {
+        Ok(()) if stored => {}
+        Ok(()) => warn!(id, kind, "a job was completed after losing its reservation"),
+        Err(error) if !stored => {
+            warn!(id, kind, error, "a job failed after losing its reservation");
+        }
+        Err(error) if attempts >= max_attempts => {
+            error!(id, kind, attempts, error, "a job finally failed");
+        }
+        Err(error) => warn!(id, kind, attempts, error, "a job failed and will run again"),
     }
+}
+
+/// What the database says when a worker stores the result of a job.
+enum Answer {
+    /// The result is stored, by this try or an earlier one.
+    Stored,
+    /// The job is still there, but the reservation ended without this result.
+    ReservationLost,
+    /// The job no longer exists.
+    JobGone,
 }
 
 /// Stores the result of a job, however long the database is unavailable. Otherwise a job that
 /// ended during an outage would run again, or count as failed after its last attempt.
-async fn persistently<T, F>(
+///
+/// Returns whether the result was stored. If the job is gone, an earlier try without an answer
+/// counts as the one that stored it. That is a guess only if the reservation expired in the
+/// meantime and another worker completed the job.
+async fn store_persistently(
+    database: &Database,
     settings: &WorkerSettings,
+    id: i64,
     kind: &str,
-    result: &str,
-    store: impl Fn() -> F,
-) -> T
-where
-    F: Future<Output = Result<T, sqlx::Error>>,
-{
+    reservation_id: Uuid,
+    result: &Result<(), String>,
+) -> bool {
+    let mut unanswered = false;
     loop {
-        match store().await {
-            Ok(answer) => return answer,
-            Err(error) => warn!(kind, result, %error, "cannot store the result of a job yet"),
+        let mut sent = false;
+        let answer = database
+            .query(async |connection| {
+                sent = true;
+                match result {
+                    Ok(()) => complete(connection, id, reservation_id).await,
+                    Err(error) => fail(connection, id, reservation_id, error, settings).await,
+                }
+            })
+            .await;
+        match answer {
+            Ok(Answer::Stored) => return true,
+            Ok(Answer::ReservationLost) => return false,
+            Ok(Answer::JobGone) => return unanswered,
+            Err(error) => {
+                let result = result.as_ref().err().map_or("completed", String::as_str);
+                warn!(kind, result, %error, "cannot store the result of a job yet");
+                // Without a connection, or if PostgreSQL rejected it, the try stored nothing.
+                unanswered |= sent && !matches!(error, sqlx::Error::Database(_));
+            }
         }
         tokio::time::sleep(settings.poll_interval).await;
     }
@@ -537,41 +559,50 @@ async fn run_handler(handler: Handler, payload: Value) -> Result<(), String> {
     }
 }
 
-struct Failure {
-    attempts: i32,
-    finally: bool,
-}
-
 /// Ends the reservation after a failed attempt and either postpones the job or marks it as failed.
-/// Returns nothing if the reservation is no longer valid.
 async fn fail(
     connection: &mut PgConnection,
     id: i64,
     reservation_id: Uuid,
     error: &str,
     settings: &WorkerSettings,
-) -> Result<Option<Failure>, sqlx::Error> {
+) -> Result<Answer, sqlx::Error> {
     // The exponent is limited, because a large number of attempts would exceed the number range.
-    sqlx::query_as!(
-        Failure,
-        r#"UPDATE jobs
-           SET reservation_id = NULL,
-               reserved_until = NULL,
-               last_error = $3,
-               run_at = now() + make_interval(
-                   secs => least($4 * power(2::float8, least(attempts - 1, 60)), $5)
-               ),
-               failed_at = CASE WHEN attempts >= max_attempts THEN now() END
-           WHERE id = $1 AND reservation_id = $2
-           RETURNING attempts, failed_at IS NOT NULL AS "finally!""#,
+    let updated = sqlx::query!(
+        "UPDATE jobs
+         SET reservation_id = NULL,
+             reserved_until = NULL,
+             failed_reservations = array_append(failed_reservations, reservation_id),
+             last_error = $3,
+             run_at = now() + make_interval(
+                 secs => least($4 * power(2::float8, least(attempts - 1, 60)), $5)
+             ),
+             failed_at = CASE WHEN attempts >= max_attempts THEN now() END
+         WHERE id = $1 AND reservation_id = $2",
         id,
         reservation_id,
         error,
         settings.retry_delay.as_secs_f64(),
         settings.max_retry_delay.as_secs_f64(),
     )
+    .execute(&mut *connection)
+    .await?;
+    if updated.rows_affected() > 0 {
+        return Ok(Answer::Stored);
+    }
+    let stored_earlier = sqlx::query_scalar!(
+        r#"SELECT $2 = ANY(failed_reservations) AS "stored!"
+           FROM jobs WHERE id = $1"#,
+        id,
+        reservation_id,
+    )
     .fetch_optional(connection)
-    .await
+    .await?;
+    Ok(match stored_earlier {
+        Some(true) => Answer::Stored,
+        Some(false) => Answer::ReservationLost,
+        None => Answer::JobGone,
+    })
 }
 
 /// Returns whether the reservation was still valid.
@@ -593,18 +624,31 @@ async fn extend(
     Ok(updated.rows_affected() > 0)
 }
 
-/// Returns whether the reservation was still valid.
+/// Deletes a job after a successful attempt.
 async fn complete(
     connection: &mut PgConnection,
     id: i64,
     reservation_id: Uuid,
-) -> Result<bool, sqlx::Error> {
+) -> Result<Answer, sqlx::Error> {
     let deleted = sqlx::query!(
         "DELETE FROM jobs WHERE id = $1 AND reservation_id = $2",
         id,
         reservation_id,
     )
-    .execute(connection)
+    .execute(&mut *connection)
     .await?;
-    Ok(deleted.rows_affected() > 0)
+    if deleted.rows_affected() > 0 {
+        return Ok(Answer::Stored);
+    }
+    let exists = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM jobs WHERE id = $1) AS "exists!""#,
+        id,
+    )
+    .fetch_one(connection)
+    .await?;
+    Ok(if exists {
+        Answer::ReservationLost
+    } else {
+        Answer::JobGone
+    })
 }

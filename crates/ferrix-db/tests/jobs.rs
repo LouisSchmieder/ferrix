@@ -77,7 +77,19 @@ async fn start(
     tokio::spawn(Worker::new(database, handlers, settings).run())
 }
 
-/// Starts a worker whose connections the test can interrupt.
+/// Starts a worker that gives up on the database quickly.
+async fn start_impatient(
+    database: &TestDatabase,
+    handlers: Handlers,
+    settings: WorkerSettings,
+) -> JoinHandle<()> {
+    let database = ferrix_db::connect_with(database.url(), impatient())
+        .await
+        .expect("a connection");
+    tokio::spawn(Worker::new(database, handlers, settings).run())
+}
+
+/// Like [`start_impatient`], but the test can interrupt the connections of the worker.
 async fn start_behind(
     proxy: &Proxy,
     handlers: Handlers,
@@ -370,12 +382,8 @@ async fn a_job_finally_fails_after_its_last_attempt() {
     assert_eq!(failed.attempts, 3);
     assert_eq!(failed.last_error, "no \u{fffd} voice");
     logs.wait_for("a job finally failed").await;
-    let text = logs.text();
-    let entry = text
-        .lines()
-        .find(|line| line.contains("a job finally failed"))
-        .expect("the log entry");
-    for part in ["ERROR", "fragile", "voice"] {
+    let entry = entry(&logs, "a job finally failed");
+    for part in ["ERROR", "fragile", "voice", r#""attempts":3"#] {
         assert!(entry.contains(part), "{entry}");
     }
 
@@ -684,10 +692,11 @@ async fn a_worker_without_a_valid_reservation_cannot_change_the_job() {
         start(&database, handlers, settings).await;
         next(&mut started).await;
 
-        // Stands in for a successor that took the job over.
+        // Stands in for a successor that took the job over, which had also failed before.
         let successor = sqlx::query!(
             r#"UPDATE jobs
-               SET reservation_id = gen_random_uuid(), reserved_until = now() + interval '1 hour'
+               SET reservation_id = gen_random_uuid(), reserved_until = now() + interval '1 hour',
+                   failed_reservations = ARRAY[gen_random_uuid()]
                RETURNING to_jsonb(jobs) AS "job!""#
         )
         .fetch_one(&pool)
@@ -803,6 +812,268 @@ async fn a_running_job_survives_an_outage_longer_than_its_reservation() {
         wait_for_stored_jobs(&pool, 0).await;
         assert!(started.try_recv().is_err());
         assert!(!logs.text().contains("finally failed"));
+    }
+}
+
+/// Registers a handler that reports its start, waits for the notification and ends as told.
+fn controlled(succeeds: bool) -> (Handlers, UnboundedReceiver<String>, Arc<Notify>) {
+    let (sender, started) = unbounded_channel();
+    let finish = Arc::new(Notify::new());
+    let finished = finish.clone();
+    let mut handlers = Handlers::new();
+    handlers
+        .register(move |job: Greet| {
+            let (sender, finished) = (sender.clone(), finished.clone());
+            async move {
+                sender.send(job.name)?;
+                finished.notified().await;
+                if succeeds {
+                    Ok(())
+                } else {
+                    Err("no voice".into())
+                }
+            }
+        })
+        .expect("the first handler of this kind");
+    (handlers, started, finish)
+}
+
+#[tokio::test]
+async fn a_worker_does_not_reserve_a_job_that_it_is_still_running() {
+    let (database, pool) = database().await;
+    create(&pool, &greet("Ada")).await;
+    let (handlers, mut started, finish) = controlled(true);
+    let settings = WorkerSettings {
+        reservation: Duration::from_millis(100),
+        // The reservation expires although the handler is fine, as after an outage.
+        extension_interval: TIMEOUT,
+        ..settings()
+    };
+    start(&database, handlers, settings).await;
+    assert_eq!(next(&mut started).await, "Ada");
+    wait_for_reservation(&pool, false).await;
+
+    // The older job would be reserved before this one.
+    create(&pool, &greet("Grace")).await;
+
+    assert_eq!(next(&mut started).await, "Grace");
+    finish.notify_waiters();
+    wait_for_stored_jobs(&pool, 0).await;
+    assert!(started.try_recv().is_err());
+}
+
+/// Makes PostgreSQL store the result of a job only after `impatient` workers stopped waiting.
+async fn delay_results(pool: &PgPool) {
+    sqlx::raw_sql(
+        "CREATE FUNCTION delay() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             PERFORM pg_sleep(1);
+             RETURN coalesce(NEW, OLD);
+         END $$;
+         CREATE TRIGGER delay_completion BEFORE DELETE ON jobs
+             FOR EACH ROW EXECUTE FUNCTION delay();
+         CREATE TRIGGER delay_failure BEFORE UPDATE ON jobs
+             FOR EACH ROW WHEN (NEW.reservation_id IS NULL) EXECUTE FUNCTION delay();",
+    )
+    .execute(pool)
+    .await
+    .expect("the triggers");
+}
+
+const NOT_STORED_YET: &str = "cannot store the result of a job yet";
+const LOST: &str = "after losing its reservation";
+
+/// Returns the only log entry that contains `text`.
+fn entry(logs: &Logs, text: &str) -> String {
+    let logs = logs.text();
+    let entries: Vec<&str> = logs.lines().filter(|line| line.contains(text)).collect();
+    assert_eq!(entries.len(), 1, "{text:?} in {logs}");
+    entries.concat()
+}
+
+#[tokio::test]
+async fn a_late_answer_to_a_completed_job_causes_no_warning_about_its_reservation() {
+    let (logs, _guard) = Logs::capture();
+    let (database, pool) = database().await;
+    delay_results(&pool).await;
+    create(&pool, &greet("Ada")).await;
+    create(&pool, &greet("Grace")).await;
+    let (handlers, mut names) = reporting();
+    let settings = WorkerSettings {
+        // The second job starts once the worker is done with the first one.
+        concurrency: 1,
+        ..settings()
+    };
+    start_impatient(&database, handlers, settings).await;
+
+    assert_eq!(next(&mut names).await, "Ada");
+    assert_eq!(next(&mut names).await, "Grace");
+
+    assert!(logs.text().contains(NOT_STORED_YET), "{}", logs.text());
+    assert!(!logs.text().contains(LOST), "{}", logs.text());
+}
+
+#[tokio::test]
+async fn a_late_answer_to_a_failed_job_does_not_change_its_log_entry() {
+    for (finally, message, level) in [
+        (false, "a job failed and will run again", "WARN"),
+        (true, "a job finally failed", "ERROR"),
+    ] {
+        let (logs, _guard) = Logs::capture();
+        let (database, pool) = database().await;
+        delay_results(&pool).await;
+        let mut handlers = Handlers::new();
+        if finally {
+            create_deadly(&pool).await;
+            failing::<Deadly>(&mut handlers);
+        } else {
+            create(&pool, &greet("Ada")).await;
+            failing::<Greet>(&mut handlers);
+        }
+        start_impatient(&database, handlers, settings()).await;
+
+        logs.wait_for(message).await;
+
+        let entry = entry(&logs, message);
+        for part in [level, "voice", r#""attempts":1"#] {
+            assert!(entry.contains(part), "{entry}");
+        }
+        assert!(logs.text().contains(NOT_STORED_YET), "{}", logs.text());
+        assert!(!logs.text().contains(LOST), "{}", logs.text());
+    }
+}
+
+#[tokio::test]
+async fn a_failure_is_recognised_after_another_worker_ran_the_job_again() {
+    for successor in ["runs", "fails", "completes"] {
+        let (logs, _guard) = Logs::capture();
+        let (database, pool) = database().await;
+        delay_results(&pool).await;
+        create(&pool, &greet("Ada")).await;
+        let mut proxy = Proxy::start(&database).await;
+        let (handlers, mut started, finish) = controlled(false);
+        let settings = WorkerSettings {
+            retry_delay: Duration::from_millis(1),
+            ..settings()
+        };
+        start_behind(&proxy, handlers, settings).await;
+        next(&mut started).await;
+
+        // PostgreSQL stores the failure, but the worker cannot learn about it.
+        finish.notify_one();
+        logs.wait_for(NOT_STORED_YET).await;
+        proxy.refuse().await;
+        let (handlers, mut again, finish) = controlled(successor == "completes");
+        start(&database, handlers, self::settings()).await;
+        next(&mut again).await;
+        if successor != "runs" {
+            finish.notify_one();
+        }
+        match successor {
+            "fails" => logs.wait_for(r#""attempts":2"#).await,
+            "completes" => wait_for_stored_jobs(&pool, 0).await,
+            _ => {}
+        }
+        proxy.accept_again().await;
+
+        logs.wait_for(r#""attempts":1"#).await;
+        let entry = entry(&logs, r#""attempts":1"#);
+        assert!(entry.contains("a job failed and will run again"), "{entry}");
+        assert!(!logs.text().contains(LOST), "{}", logs.text());
+    }
+}
+
+/// Whether the job succeeds, and what the log says if its reservation was lost.
+const LOST_RESULTS: [(bool, &str); 2] = [
+    (true, "a job was completed after losing its reservation"),
+    (false, "a job failed after losing its reservation"),
+];
+
+#[tokio::test]
+async fn a_reservation_lost_before_an_unanswered_result_is_logged() {
+    for (succeeds, message) in LOST_RESULTS {
+        let (logs, _guard) = Logs::capture();
+        let (database, pool) = database().await;
+        create(&pool, &greet("Ada")).await;
+        let (handlers, mut started, finish) = controlled(succeeds);
+        start_impatient(&database, handlers, settings()).await;
+        next(&mut started).await;
+
+        // Stands in for a successor that took the job over, which had also failed before. Until
+        // the commit, PostgreSQL does not answer a worker that stores the result.
+        let mut successor = pool.begin().await.expect("a transaction");
+        sqlx::query!(
+            "UPDATE jobs SET reservation_id = gen_random_uuid(),
+                             reserved_until = now() + interval '1 hour',
+                             failed_reservations = ARRAY[gen_random_uuid()]"
+        )
+        .execute(&mut *successor)
+        .await
+        .expect("the job should be reserved");
+        finish.notify_one();
+        logs.wait_for(NOT_STORED_YET).await;
+        successor.commit().await.expect("a commit");
+
+        logs.wait_for(message).await;
+    }
+}
+
+#[tokio::test]
+async fn a_job_that_is_gone_before_its_result_is_sent_had_lost_its_reservation() {
+    for (succeeds, message) in LOST_RESULTS {
+        let (logs, _guard) = Logs::capture();
+        let (database, pool) = database().await;
+        create(&pool, &greet("Ada")).await;
+        let mut proxy = Proxy::start(&database).await;
+        let (handlers, mut started, finish) = controlled(succeeds);
+        start_behind(&proxy, handlers, settings()).await;
+        next(&mut started).await;
+
+        // Without a connection, the worker cannot even send the result.
+        proxy.refuse().await;
+        finish.notify_one();
+        logs.wait_for(NOT_STORED_YET).await;
+        // Stands in for a successor that completed the job.
+        sqlx::query!("DELETE FROM jobs")
+            .execute(&pool)
+            .await
+            .expect("the job should be deleted");
+        proxy.accept_again().await;
+
+        logs.wait_for(message).await;
+    }
+}
+
+#[tokio::test]
+async fn a_job_that_is_gone_after_its_result_was_rejected_had_lost_its_reservation() {
+    for (succeeds, message) in LOST_RESULTS {
+        let (logs, _guard) = Logs::capture();
+        let (database, pool) = database().await;
+        create(&pool, &greet("Ada")).await;
+        let (handlers, mut started, finish) = controlled(succeeds);
+        start(&database, handlers, settings()).await;
+        next(&mut started).await;
+
+        sqlx::raw_sql(
+            "CREATE FUNCTION reject() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+                 RAISE 'rejected';
+             END $$;
+             CREATE TRIGGER reject BEFORE UPDATE OR DELETE ON jobs
+                 FOR EACH ROW EXECUTE FUNCTION reject();",
+        )
+        .execute(&pool)
+        .await
+        .expect("the trigger");
+        finish.notify_one();
+        logs.wait_for(NOT_STORED_YET).await;
+        // Stands in for a successor that completed the job. Both statements are one transaction.
+        sqlx::raw_sql("DROP TRIGGER reject ON jobs; DELETE FROM jobs;")
+            .execute(&pool)
+            .await
+            .expect("the job should be deleted");
+
+        logs.wait_for(message).await;
     }
 }
 
