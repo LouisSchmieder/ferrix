@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Waits for the pull request workflow of one commit and prints the result of each job.
 # Usage: scripts/wait-for-ci [commit], by default HEAD. The commit must be pushed.
+# Exit code 0 means success, 1 a failed or missing run and 2 a run that did not end in time.
 # `gh pr checks --watch` is no substitute: right after a push it sees no checks or the old ones.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -17,7 +18,16 @@ if [[ -z "$run" ]]; then
   exit 1
 fi
 
-timeout 30m gh run watch "$run" --interval 10 >/dev/null
+# `gh run watch` also ends when the network fails, so it is repeated until the run is completed.
+deadline=$((SECONDS + 1800))
+until [[ "$(gh run view "$run" --json status --jq .status)" = completed ]]; do
+  if ((SECONDS >= deadline)); then
+    echo "run $run is not completed after 30 minutes" >&2
+    exit 2
+  fi
+  timeout "$((deadline - SECONDS))" gh run watch "$run" --interval 10 >/dev/null
+  sleep 2
+done
 gh run view "$run" --json headSha,status,conclusion,url,jobs \
   --jq '"\(.headSha) \(.status) \(.conclusion) \(.url)", (.jobs[] | "\(.conclusion)\t\(.name)\t\(.url)")'
 [[ "$(gh run view "$run" --json conclusion --jq .conclusion)" = success ]]

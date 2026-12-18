@@ -22,8 +22,9 @@ clean_up() {
 trap clean_up EXIT
 
 base="$(git merge-base HEAD origin/main)" || { echo "cannot find the common commit with origin/main" >&2; exit 1; }
-git diff --name-only --no-renames "$base" >"$logs/files" || exit 1
-git ls-files --others --exclude-standard >>"$logs/files" || exit 1
+# With `-z`, because Git otherwise escapes special characters in file names.
+git diff -z --name-only --no-renames "$base" | tr '\0' '\n' >"$logs/files" || exit 1
+git ls-files -z --others --exclude-standard | tr '\0' '\n' >>"$logs/files" || exit 1
 
 # Whether a changed path matches the extended regular expression.
 changed() { [[ "$all" = yes ]] || grep -qE "$1" "$logs/files"; }
@@ -51,7 +52,7 @@ affected_packages() {
 
 # Queries in files that contained one before or contain one now.
 queries_changed() {
-  changed '^(\.sqlx/|Cargo\.lock$|crates/ferrix-db/migrations/.*\.sql$)' && return 0
+  changed '^(\.sqlx/|Cargo\.lock$|compose\.yaml$|crates/ferrix-db/migrations/.*\.sql$)' && return 0
   local file
   while IFS= read -r file; do
     { cat "$file" 2>/dev/null; git show "$base:$file" 2>/dev/null; } >"$logs/source"
@@ -60,8 +61,16 @@ queries_changed() {
   return 1
 }
 
+check_workflows() {
+  # Without ShellCheck, actionlint silently skips the shell code, which CI does check.
+  command -v shellcheck || { echo "ShellCheck is not installed"; return 1; }
+  actionlint
+}
+
 check_metadata() {
-  local library installed
+  local library installed target
+  target="$(cargo metadata --format-version 1 --no-deps | jq --raw-output .target_directory)" || return 1
+  rm -rf "$target/sqlx-prepare-check"
   library="$(cargo pkgid sqlx)" || return 1
   installed="$(cargo sqlx --version)" || return 1
   if [[ "${installed##* }" != "${library##*@}" ]]; then
@@ -73,7 +82,7 @@ check_metadata() {
   export DATABASE_URL="$database"
   cargo sqlx database setup --source crates/ferrix-db/migrations &&
     cargo sqlx prepare --workspace --check -- --all-targets &&
-    diff --recursive --brief target/sqlx-prepare-check .sqlx
+    diff --recursive --brief "$target/sqlx-prepare-check" .sqlx
   local result=$?
   unset DATABASE_URL
   return "$result"
@@ -94,16 +103,16 @@ run() {
 
 packages=()
 # These files affect every package. `scripts/check` is one of them to show that it works itself.
-if changed '^(Cargo\.(toml|lock)|rust-toolchain\.toml|clippy\.toml|compose\.yaml|\.sqlx/.*|\.cargo/.*|scripts/check)$'; then
+if changed '^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.?clippy\.toml|compose\.yaml|\.sqlx/.*|\.cargo/.*|scripts/check)$'; then
   packages=(--workspace)
 else
   names="$(affected_packages)" || exit 1
   for name in $names; do packages+=(--package "$name"); done
 fi
 
-changed '\.rs$|^rust(fmt|-toolchain)\.toml$' && run 'format' cargo fmt --check
+changed '\.rs$|^(Cargo|rust-toolchain|\.?rustfmt)\.toml$' && run 'format' cargo fmt --check
 changed '^crates/[^/]+/src/|^scripts/check-silenced-lints$' && run 'silenced lints' scripts/check-silenced-lints
-changed '^\.github/workflows/' && run 'workflows' actionlint
+changed '^\.github/(workflows|actions)/' && run 'workflows' check_workflows
 changed '(^|/)Cargo\.toml$|^Cargo\.lock$|^deny\.toml$' && run 'dependencies' cargo deny --locked check
 if ((${#packages[@]})); then
   echo "packages: ${packages[*]}"
