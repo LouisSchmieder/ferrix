@@ -46,6 +46,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - run: docker compose up --detach --wait
       - run: cargo test
 
   wasm:
