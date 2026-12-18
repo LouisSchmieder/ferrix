@@ -1,0 +1,49 @@
+#!/usr/bin/env perl
+# Fails if code under `crates/*/src` silences a Clippy lint with `allow` or `expect`. Lint levels
+# cannot ensure this: an attribute overrides `deny`, `forbid` would also reject the attributes that
+# helpers in `tests/` need, and Clippy does not see code that is disabled by `cfg`.
+use v5.36;
+use autodie;
+use open qw(:std :encoding(UTF-8));
+use File::Find qw(find);
+use FindBin;
+
+chdir "$FindBin::Bin/..";
+
+my @files;
+find({ no_chdir => 1, wanted => sub { push @files, $_ if /\.rs\z/ } }, glob 'crates/*/src');
+die "no source files found\n" unless @files;
+
+# Comments and literals can contain anything, also text that looks like an attribute.
+my $ignored = qr{
+    //[^\n]*
+  | (?<comment> /\* (?: (?&comment) | (?!\*/) . )*+ \*/ )
+  | \b[bc]?r(?<hashes>\#*)" .*? "\k<hashes>
+  | "(?: \\. | [^"\\] )*+"
+  | '(?: \\.[^']* | [^'\\] )'
+}xs;
+my $attribute = qr{ \# \s* !? \s* (?<brackets> \[ (?: [^\[\]] | (?&brackets) )*+ \] ) }xs;
+my $exemption = qr{ \b(?:allow|expect) \s* (?<parentheses> \( (?: [^()] | (?&parentheses) )*+ \) ) }xs;
+# The group `warnings` contains every Clippy lint with the level `warn`.
+my $clippy_lint = qr{ \bclippy \s* :: | \bwarnings\b }xs;
+
+my $found = 0;
+for my $file (sort @files) {
+    open my $handle, '<', $file;
+    my $code = do { local $/; <$handle> } // '';
+    # Keeps the line breaks, so that line numbers stay correct.
+    $code =~ s{$ignored}{ ' ' . $& =~ tr/\n//cdr }ge;
+    while ($code =~ /$attribute/g) {
+        my ($text, $start) = ($&, $-[0]);
+        while ($text =~ /$exemption/g) {
+            my $offset = $start + $-[0];
+            next unless $& =~ $clippy_lint;
+            my $line = 1 + substr($code, 0, $offset) =~ tr/\n//;
+            say "$file:$line: silences a Clippy lint";
+            say "::error file=$file,line=${line}::Production code must not silence Clippy lints. See \"No panics\" in CLAUDE.md."
+                if $ENV{GITHUB_ACTIONS};
+            $found = 1;
+        }
+    }
+}
+exit $found;

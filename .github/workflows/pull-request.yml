@@ -35,6 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - run: scripts/check-silenced-lints
       - run: cargo clippy --all-targets -- -D warnings
 
   tests:
@@ -84,6 +85,18 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - run: cargo build --package ferrix-types --target wasm32-unknown-unknown
+
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-actionlint
+      # Also checks the shell code in `run` with the ShellCheck of the runner image.
+      - run: actionlint
 
   dependencies:
     name: Dependencies

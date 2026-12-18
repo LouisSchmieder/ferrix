@@ -6,15 +6,18 @@ The project language is English: code, comments, docs, issues, branches, commits
 
 ## Before every commit
 
-All three must pass:
+All four must pass:
 
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+scripts/check-silenced-lints
 cargo test
 ```
 
 When `Cargo.lock` changes, also run `cargo deny --locked check`.
+
+When a workflow in `.github/workflows` changes, also run `actionlint`.
 
 `cargo test` needs `git` and a running PostgreSQL. If the database is missing, start it with `docker compose up --detach --wait`; report tests you could not run.
 
@@ -37,7 +40,7 @@ Production code has no panic paths. Return an error instead, also for cases that
 
 - The workspace lints in `Cargo.toml` make Clippy reject `unwrap`, `expect`, `panic!`, `todo!`, `unreachable!`, and indexing or slicing that can fail. Every crate inherits them with `[lints] workspace = true`.
 - Clippy does not see every panic. Also avoid `assert!`, division by a value that may be zero, and library functions that document a "Panics" section.
-- Never silence these lints with `#[allow]` in production code. Tests may panic; helpers in `tests/` need an `#![allow]` at the top of the file.
+- Never silence a Clippy lint with `allow` or `expect` in production code; `scripts/check-silenced-lints` rejects it anywhere under `crates/*/src`. Tests may panic; helpers in `tests/` need an `#![allow]` at the top of the file.
 
 ## UI texts
 
