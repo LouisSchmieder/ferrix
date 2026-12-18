@@ -11,7 +11,8 @@ use std::str::FromStr;
 use std::thread;
 
 use sqlx::postgres::PgConnectOptions;
-use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
+use sqlx::{AssertSqlSafe, Connection, PgConnection};
+use url::Url;
 
 const URL_VARIABLE: &str = "FERRIX_TEST_DATABASE_URL";
 /// The database from `compose.yaml`.
@@ -49,6 +50,9 @@ impl TestDatabase {
     pub async fn empty_on(server_url: &str) -> Result<Self, TestDatabaseError> {
         let server =
             PgConnectOptions::from_str(server_url).map_err(TestDatabaseError::Unavailable)?;
+        let mut url = Url::parse(server_url).map_err(|error| {
+            TestDatabaseError::Unavailable(sqlx::Error::Configuration(error.into()))
+        })?;
         // A single connection, because a pool keeps trying while nothing listens on the port.
         let mut connection = PgConnection::connect_with(&server)
             .await
@@ -59,6 +63,8 @@ impl TestDatabase {
         )
         .fetch_one(&mut connection)
         .await?;
+        // The last `dbname` wins over earlier ones and over the path.
+        url.query_pairs_mut().append_pair("dbname", &name);
         // Nobody can connect to `template0`, so parallel tests never block each other.
         sqlx::raw_sql(AssertSqlSafe(format!(
             "CREATE DATABASE {name} TEMPLATE template0"
@@ -66,8 +72,11 @@ impl TestDatabase {
         .execute(&mut connection)
         .await?;
 
-        let url = server.clone().database(&name).to_url_lossy().to_string();
-        let database = Self { server, name, url };
+        let database = Self {
+            server,
+            name,
+            url: url.into(),
+        };
         connection.close().await?;
         Ok(database)
     }

@@ -9,11 +9,12 @@ description = "Database connections, migrations, job queue and events"
 
 [features]
 # Fresh databases for tests. Only dev-dependencies enable this.
-test-database = ["dep:tokio"]
+test-database = ["dep:tokio", "dep:url"]
 
 [dependencies]
 sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 tokio = { version = "1.54.2", features = ["rt"], optional = true }
+url = { version = "2.5.9", optional = true }
 
 [dev-dependencies]
 # Enables the test helper for this crate's own tests.
