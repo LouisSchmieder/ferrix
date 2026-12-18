@@ -25,6 +25,9 @@ use crate::events::JOB_KIND_PREFIX;
 /// How often a job is tried if its kind does not set its own number.
 pub(crate) const DEFAULT_MAX_ATTEMPTS: u16 = 10;
 
+/// How many rows the clean-up deletes at once, so that each query stays short.
+const CLEAN_UP_BATCH: u32 = 1000;
+
 /// A kind of job. The value is the payload and is stored as JSON.
 ///
 /// The payload contains IDs rather than copies of data, and never secrets: error messages may quote
@@ -155,6 +158,10 @@ pub struct WorkerSettings {
     pub max_retry_delay: Duration,
     /// How long the worker waits for an answer of the database before it tries again.
     pub database_timeout: Duration,
+    /// How often old failed jobs and old events are deleted.
+    pub clean_up_interval: Duration,
+    /// How long failed jobs and events are kept.
+    pub retention: Duration,
 }
 
 impl Default for WorkerSettings {
@@ -167,6 +174,8 @@ impl Default for WorkerSettings {
             retry_delay: Duration::from_secs(10),
             max_retry_delay: Duration::from_secs(60 * 60),
             database_timeout: Duration::from_secs(5),
+            clean_up_interval: Duration::from_secs(60 * 60),
+            retention: Duration::from_secs(30 * 24 * 60 * 60),
         }
     }
 }
@@ -199,8 +208,81 @@ impl Worker {
         }
     }
 
-    /// Runs jobs until the future is dropped, which also aborts the jobs that are running.
+    /// Runs jobs and deletes old data until the future is dropped, which also aborts the jobs that
+    /// are running.
     pub async fn run(self) {
+        tokio::join!(self.run_jobs(), self.clean_up_regularly());
+    }
+
+    async fn clean_up_regularly(&self) {
+        loop {
+            if let Err(error) = self.delete_old_failed_jobs().await {
+                error!(%error, "cannot delete old failed jobs");
+            }
+            if let Err(error) = self.delete_old_events().await {
+                error!(%error, "cannot delete old events");
+            }
+            tokio::time::sleep(self.settings.clean_up_interval).await;
+        }
+    }
+
+    /// Skips rows that another worker is deleting at the same time.
+    async fn delete_old_failed_jobs(&self) -> Result<(), sqlx::Error> {
+        loop {
+            let deleted = limited(
+                &self.pool,
+                self.settings.database_timeout,
+                async |connection| {
+                    sqlx::query!(
+                        "DELETE FROM jobs WHERE id = ANY(ARRAY(
+                         SELECT id FROM jobs
+                         WHERE failed_at < now() - make_interval(secs => $1)
+                         LIMIT $2
+                         FOR UPDATE SKIP LOCKED
+                     ))",
+                        self.settings.retention.as_secs_f64(),
+                        i64::from(CLEAN_UP_BATCH),
+                    )
+                    .execute(connection)
+                    .await
+                },
+            )
+            .await?;
+            if deleted.rows_affected() < u64::from(CLEAN_UP_BATCH) {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Does not affect the jobs of these events, which have their own copy of the payload.
+    async fn delete_old_events(&self) -> Result<(), sqlx::Error> {
+        loop {
+            let deleted = limited(
+                &self.pool,
+                self.settings.database_timeout,
+                async |connection| {
+                    sqlx::query!(
+                        "DELETE FROM events WHERE id = ANY(ARRAY(
+                         SELECT id FROM events
+                         WHERE stored_at < now() - make_interval(secs => $1)
+                         LIMIT $2
+                         FOR UPDATE SKIP LOCKED
+                     ))",
+                        self.settings.retention.as_secs_f64(),
+                        i64::from(CLEAN_UP_BATCH),
+                    )
+                    .execute(connection)
+                    .await
+                },
+            )
+            .await?;
+            if deleted.rows_affected() < u64::from(CLEAN_UP_BATCH) {
+                return Ok(());
+            }
+        }
+    }
+
+    async fn run_jobs(&self) {
         if let Err(error) = self.warn_about_unknown_kinds().await {
             error!(%error, "cannot look for waiting jobs without a handler");
         }

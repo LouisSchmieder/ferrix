@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "ALTER TABLE events RENAME TO hidden",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e62d967293ca36665039f8ee80bc84e5f0dd4c8a3a6ff3b2b751ca62a5bc4457"
+}

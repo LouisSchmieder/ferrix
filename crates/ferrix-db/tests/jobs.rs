@@ -905,6 +905,130 @@ async fn a_running_job_survives_an_outage_longer_than_its_reservation() {
     }
 }
 
+/// Stores an event and a failed job of the kind `name`, both from `days` ago.
+async fn store_old(pool: &PgPool, name: &str, days: i32) {
+    sqlx::query!(
+        "WITH event AS (
+             INSERT INTO events (kind, payload, stored_at)
+             VALUES ($1, 'null', now() - make_interval(days => $2))
+         )
+         INSERT INTO jobs (kind, payload, max_attempts, failed_at)
+         VALUES ($1, 'null', 1, now() - make_interval(days => $2))",
+        name,
+        days,
+    )
+    .execute(pool)
+    .await
+    .expect("an event and a failed job");
+}
+
+async fn wait_for_kinds(pool: &PgPool, jobs: &[&str], events: &[&str]) {
+    let stored = async || {
+        sqlx::query!(
+            r#"SELECT ARRAY(SELECT kind FROM jobs ORDER BY kind) AS "jobs!",
+                      ARRAY(SELECT kind FROM events ORDER BY kind) AS "events!""#
+        )
+        .fetch_one(pool)
+        .await
+        .expect("jobs and events should be readable")
+    };
+    let expected = timeout(TIMEOUT, async {
+        loop {
+            let stored = stored().await;
+            if stored.jobs == jobs && stored.events == events {
+                return;
+            }
+            sleep(Duration::from_millis(5)).await;
+        }
+    });
+    if expected.await.is_err() {
+        let stored = stored().await;
+        panic!("jobs {:?}, events {:?}", stored.jobs, stored.events);
+    }
+}
+
+#[tokio::test]
+async fn old_failed_jobs_and_events_are_deleted_at_the_start_and_regularly() {
+    let (_database, pool) = database().await;
+    store_old(&pool, "expired", 31).await;
+    store_old(&pool, "recent", 29).await;
+    // Waits for a handler, for longer than failed jobs are kept.
+    let mut transaction = pool.begin().await.expect("a transaction");
+    let long_ago = OffsetDateTime::now_utc() - Duration::from_secs(60 * 24 * 60 * 60);
+    jobs::create_at(&mut transaction, &greet("Ada"), long_ago)
+        .await
+        .expect("a job");
+    transaction.commit().await.expect("a commit");
+
+    // The default interval is an hour, so only the clean-up at the start can be seen here.
+    let first = start(&pool, Handlers::new(), settings());
+    wait_for_kinds(&pool, &["greet", "recent"], &["recent"]).await;
+    first.abort();
+
+    let settings = WorkerSettings {
+        clean_up_interval: Duration::from_millis(50),
+        ..settings()
+    };
+    start(&pool, Handlers::new(), settings);
+    for _ in 0..2 {
+        store_old(&pool, "expired", 31).await;
+        wait_for_kinds(&pool, &["greet", "recent"], &["recent"]).await;
+    }
+}
+
+#[tokio::test]
+async fn several_workers_clean_up_at_the_same_time() {
+    let (logs, _guard) = Logs::capture();
+    let (_database, pool) = database().await;
+    // More than one worker deletes at once.
+    sqlx::query!(
+        "WITH old AS (
+             INSERT INTO events (kind, payload, stored_at)
+             SELECT 'expired', 'null', now() - interval '31 days' FROM generate_series(1, 5000)
+         )
+         INSERT INTO jobs (kind, payload, max_attempts, failed_at)
+         SELECT 'expired', 'null', 1, now() - interval '31 days' FROM generate_series(1, 5000)"
+    )
+    .execute(&pool)
+    .await
+    .expect("old events and failed jobs");
+
+    // The default interval is an hour, so the first clean-up has to delete every batch.
+    for _ in 0..3 {
+        start(&pool, Handlers::new(), settings());
+    }
+
+    wait_for_kinds(&pool, &[], &[]).await;
+    assert!(!logs.text().contains("ERROR"), "{}", logs.text());
+}
+
+#[tokio::test]
+async fn the_worker_survives_a_failed_clean_up() {
+    let (logs, _guard) = Logs::capture();
+    let (_database, pool) = database().await;
+    store_old(&pool, "expired", 31).await;
+    sqlx::query!("ALTER TABLE events RENAME TO hidden")
+        .execute(&pool)
+        .await
+        .expect("the table should be renamed");
+    let (handlers, mut names) = reporting();
+    let settings = WorkerSettings {
+        clean_up_interval: Duration::from_millis(50),
+        ..settings()
+    };
+    start(&pool, handlers, settings);
+
+    logs.wait_for("cannot delete old events").await;
+    create(&pool, &greet("Ada")).await;
+    assert_eq!(next(&mut names).await, "Ada");
+
+    sqlx::query("ALTER TABLE hidden RENAME TO events")
+        .execute(&pool)
+        .await
+        .expect("the table should be renamed back");
+    wait_for_kinds(&pool, &[], &[]).await;
+}
+
 #[test]
 fn a_kind_of_job_has_only_one_handler() {
     let (mut handlers, _names) = reporting();
