@@ -98,7 +98,7 @@ Before a commit, this runs the checks that the changes on your branch affect, wi
 scripts/check
 ```
 
-It compares with `origin/main` and needs [jq](https://jqlang.org/). `scripts/check --all` runs everything, as CI does. The checks can also be run one by one. Formatting and lints:
+It compares with `origin/main` and needs [jq](https://jqlang.org/). `scripts/check --all` runs everything that CI requires. The checks can also be run one by one. Formatting and lints:
 
 ```sh
 cargo fmt --check
@@ -118,6 +118,13 @@ The GitHub Actions workflows are checked with [actionlint](https://github.com/rh
 
 ```sh
 actionlint
+```
+
+CI also limits the size of WASM and JavaScript and reports the memory of an idle server. Both can be measured after a release build, with the PostgreSQL from above. `scripts/check-budgets` contains the limits:
+
+```sh
+cargo leptos build --release --precompress
+scripts/check-budgets
 ```
 
 ### Database queries

@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Measures the last release build: fails if the browser has to load too much, and reports how much
+# memory an idle server needs. Run `cargo leptos build --release --precompress` first.
+# Needs `curl`, `jq` and PostgreSQL, by default the one from `compose.yaml`.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+# The only place that defines the limits. 1 KB is 1000 bytes and 1 MB is 1000 KB.
+asset_limit_kb=150 # WASM and JavaScript together, with Brotli. Above it, the check fails.
+memory_goal_mb=256 # Resident memory. Above it, there is only a warning.
+idle_seconds=30
+
+directory="$(mktemp -d)" || exit 1
+server=''
+clean_up() {
+  if [[ -n "$server" ]]; then
+    kill "$server" 2>/dev/null
+    wait "$server" 2>/dev/null
+  fi
+  rm -rf "$directory"
+}
+trap clean_up EXIT
+
+# Prints a line, also into the job summary on GitHub.
+report() {
+  echo "$1"
+  if [[ -n "${GITHUB_STEP_SUMMARY-}" ]]; then echo "$1" >>"$GITHUB_STEP_SUMMARY"; fi
+}
+
+# Prints an error or a warning, which GitHub shows on the pull request.
+annotate() {
+  if [[ -n "${GITHUB_ACTIONS-}" ]]; then echo "::$1::$2"; else echo "$1: $2" >&2; fi
+}
+
+# Prints bytes in a larger unit with one decimal place.
+in_unit() { awk -v bytes="$1" -v unit="$2" 'BEGIN { printf "%.1f", bytes / unit }'; }
+
+# Prints the bytes of all WASM and JavaScript files as the browser loads them.
+measure_assets() {
+  local extension file size total=0
+  for extension in wasm js; do
+    local files=(target/site/pkg/*."$extension")
+    for file in "${files[@]}"; do
+      size="$(stat --format=%s "$file.br")" || return 1
+      total=$((total + size))
+    done
+  done
+  echo "$total"
+}
+
+# Starts the server and sets `address` once it listens.
+start_server() {
+  FERRIX_LISTEN_ADDRESS=127.0.0.1:0 \
+    FERRIX_DATABASE_URL="${FERRIX_DATABASE_URL:-postgres://ferrix:ferrix@127.0.0.1:5432/ferrix}" \
+    target/release/ferrix >"$directory/log" 2>&1 &
+  server=$!
+  local deadline=$((SECONDS + 30))
+  # The server picks a free port and logs it.
+  until address="$(jq --raw-output --exit-status \
+    'select(.fields.message == "listening").fields.address' "$directory/log" 2>/dev/null)"; do
+    if ((SECONDS >= deadline)) || ! kill -0 "$server" 2>/dev/null; then return 1; fi
+    sleep 0.1
+  done
+}
+
+# Sets `memory` to the bytes the server keeps in memory after one request and a pause.
+measure_memory() {
+  start_server || return 1
+  curl --fail --silent --show-error --max-time 10 --output /dev/null "http://$address/" || return 1
+  sleep "$idle_seconds"
+  local kib
+  kib="$(awk '/^VmRSS:/ { print $2 }' "/proc/$server/status")"
+  # The server has ended in the meantime.
+  [[ -n "$kib" ]] || return 1
+  memory=$((kib * 1024))
+  # An outage of the database, for example. The server was then not idle.
+  ! grep --quiet '"level":"ERROR"' "$directory/log"
+}
+
+failed=no
+report '| Measurement | Value | Limit |'
+report '|---|---:|---:|'
+
+if assets="$(measure_assets)"; then
+  report "| WASM and JavaScript with Brotli | $(in_unit "$assets" 1000) KB | $asset_limit_kb KB |"
+  if ((assets > asset_limit_kb * 1000)); then
+    annotate error "WASM and JavaScript with Brotli take $assets bytes, more than the $asset_limit_kb KB that scripts/check-budgets allows."
+    failed=yes
+  fi
+else
+  annotate error "Cannot measure the assets. Build them with \`cargo leptos build --release --precompress\`."
+  failed=yes
+fi
+
+if measure_memory; then
+  report "| Memory (RSS) after $idle_seconds s without requests | $(in_unit "$memory" 1000000) MB | $memory_goal_mb MB, warning only |"
+  if ((memory > memory_goal_mb * 1000000)); then
+    annotate warning "An idle Ferrix takes $(in_unit "$memory" 1000000) MB of memory, more than the soft goal of $memory_goal_mb MB."
+  fi
+else
+  annotate error 'Cannot measure the memory. The log of the server follows.'
+  cat "$directory/log"
+  failed=yes
+fi
+
+[[ "$failed" = no ]]

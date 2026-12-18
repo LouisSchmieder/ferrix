@@ -73,6 +73,7 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 - `ferrix-web` is built twice: with the feature `hydrate` as WASM for the browser, with `ssr` for the server. `cargo-leptos` builds the WASM, JavaScript and CSS; Clippy and tests use plain `cargo`.
 - Release builds contain the assets, compressed with Brotli and gzip and uncompressed for other clients. The file names contain a hash of the content, so browsers keep them for a year. A release build without assets fails.
 - Other builds read the assets from `target/site` and work without them.
+- WASM and JavaScript together must stay within a budget, measured with Brotli. `scripts/check-budgets` defines it, and CI fails above it.
 - Assets are served below `/-/assets/`. Everything that belongs to the instance lives below `/-/`, apart from the paths of groups and projects.
 
 ## Git access
@@ -214,7 +215,7 @@ Tests run against real components instead of mocks.
 | Protocol | Clone, fetch, push, force push, rejected push, large repository, aborted transfer | Real `git` client against a running server, over HTTPS and SSH |
 | Permissions | Every role against every action on every entry point | One table; an endpoint without an entry fails the test |
 | Browser | Sign in, open, comment on and merge a merge request | Playwright, CI only |
-| Budgets | WASM size (fails the check), idle memory (reported only) | CI only |
+| Budgets | WASM and JavaScript size (fails the check), idle memory (reported only) | `scripts/check-budgets` on a release build, CI only |
 
 `cargo nextest run` runs everything except the last two and the doc tests, which `cargo test --workspace --doc` runs. It needs `git` and PostgreSQL, the latter started through Docker Compose. A missing database is a failure with instructions, never a skipped test. The target is under two minutes for a full run.
 
@@ -225,9 +226,11 @@ A test that runs for 30 seconds is ended and fails under its name. The limit is 
 GitHub Actions, with the same commands as on a developer's machine:
 
 - **Pull request, required:** format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
-- **Pull request, separate job:** browser tests and budgets
+- **Pull request, separate job:** browser tests; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets
 - **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
 - **Version tag:** build the release
+
+In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7855561221), before most features existed, an idle Ferrix took 8 MB of memory. The soft goal of 256 MB therefore stays, and every pull request shows the current value.
 
 ## Deployment
 
@@ -242,7 +245,5 @@ GitHub Actions, with the same commands as on a developer's machine:
 
 | Question | Settled in |
 |---|---|
-| What is the WASM size budget? | E0.3 |
-| Is the soft goal of 256 MB idle memory realistic? | E0.3, first measurement |
 | Which translation library works with islands? | E0.4 |
 | How are comments carried over when the commented line changes? | E2.2 |
