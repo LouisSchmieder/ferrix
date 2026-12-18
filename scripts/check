@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# Runs the checks that the changes on this branch affect, including uncommitted and new files.
+# `--all` runs every check. Prints the output of failed checks only. CI always checks everything.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+all=no
+case "${1-}" in
+  '') ;;
+  --all) all=yes ;;
+  *) echo "usage: scripts/check [--all]" >&2; exit 2 ;;
+esac
+
+logs="$(mktemp -d)" || exit 1
+database=''
+clean_up() {
+  if [[ -n "$database" ]]; then
+    DATABASE_URL="$database" cargo sqlx database drop -y >/dev/null 2>&1
+  fi
+  rm -rf "$logs"
+}
+trap clean_up EXIT
+
+base="$(git merge-base HEAD origin/main)" || { echo "cannot find the common commit with origin/main" >&2; exit 1; }
+# With `-z`, because Git otherwise escapes special characters in file names.
+git diff -z --name-only --no-renames "$base" | tr '\0' '\n' >"$logs/files" || exit 1
+git ls-files -z --others --exclude-standard | tr '\0' '\n' >>"$logs/files" || exit 1
+
+# Whether a changed path matches the extended regular expression.
+changed() { [[ "$all" = yes ]] || grep -qE "$1" "$logs/files"; }
+
+# Every package with a changed file, then whatever depends on one of them, also through
+# dev-dependencies. The output is empty if no package is affected.
+affected_packages() {
+  cargo metadata --format-version 1 --no-deps >"$logs/metadata" || return 1
+  jq --raw-output --rawfile files "$logs/files" '
+    .workspace_root as $root
+    | [.packages[] | {
+        name,
+        directory: (.manifest_path | ltrimstr($root + "/") | rtrimstr("Cargo.toml")),
+        uses: [.dependencies[] | select(.path) | .name]
+      }] as $packages
+    | ($files | split("\n")) as $files
+    | def dependents: . as $known
+        | ($known + [$packages[] | select(any(.uses[]; IN($known[]))) | .name] | unique)
+        | if . == $known then . else dependents end;
+      [$packages[] | .directory as $directory
+        | select(any($files[]; startswith($directory))) | .name]
+      | unique | dependents[]
+  ' "$logs/metadata"
+}
+
+# Queries in files that contained one before or contain one now.
+queries_changed() {
+  changed '^(\.sqlx/|Cargo\.lock$|compose\.yaml$|crates/ferrix-db/migrations/.*\.sql$)' && return 0
+  local file
+  while IFS= read -r file; do
+    { cat "$file" 2>/dev/null; git show "$base:$file" 2>/dev/null; } >"$logs/source"
+    grep -qE '\bquery(_[a-z_]+)?!' "$logs/source" && return 0
+  done < <(grep -E '\.rs$' "$logs/files")
+  return 1
+}
+
+check_workflows() {
+  # Without ShellCheck, actionlint silently skips the shell code, which CI does check.
+  command -v shellcheck || { echo "ShellCheck is not installed"; return 1; }
+  actionlint
+}
+
+check_metadata() {
+  local library installed target
+  target="$(cargo metadata --format-version 1 --no-deps | jq --raw-output .target_directory)" || return 1
+  rm -rf "$target/sqlx-prepare-check"
+  library="$(cargo pkgid sqlx)" || return 1
+  installed="$(cargo sqlx --version)" || return 1
+  if [[ "${installed##* }" != "${library##*@}" ]]; then
+    echo "${installed} is installed, but sqlx is ${library##*@}. Install it as described under \"Database queries\" in README.md."
+    return 1
+  fi
+  # A database of its own, so that checks in several worktrees do not affect each other.
+  database="postgres://ferrix:ferrix@127.0.0.1:5432/ferrix_sqlx_$$"
+  export DATABASE_URL="$database"
+  cargo sqlx database setup --source crates/ferrix-db/migrations &&
+    cargo sqlx prepare --workspace --check -- --all-targets &&
+    diff --recursive --brief "$target/sqlx-prepare-check" .sqlx
+  local result=$?
+  unset DATABASE_URL
+  return "$result"
+}
+
+failed=()
+run() {
+  local name="$1" start=$SECONDS
+  shift
+  if "$@" >"$logs/output" 2>&1; then
+    echo "ok      $name ($((SECONDS - start)) s)"
+  else
+    echo "FAILED  $name"
+    cat "$logs/output"
+    failed+=("$name")
+  fi
+}
+
+packages=()
+# These files affect every package. `scripts/check` is one of them to show that it works itself.
+if changed '^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.?clippy\.toml|compose\.yaml|\.sqlx/.*|\.cargo/.*|scripts/check)$'; then
+  packages=(--workspace)
+else
+  names="$(affected_packages)" || exit 1
+  for name in $names; do packages+=(--package "$name"); done
+fi
+
+changed '\.rs$|^(Cargo|rust-toolchain|\.?rustfmt)\.toml$' && run 'format' cargo fmt --check
+changed '^crates/[^/]+/src/|^scripts/check-silenced-lints$' && run 'silenced lints' scripts/check-silenced-lints
+changed '^\.github/(workflows|actions)/' && run 'workflows' check_workflows
+changed '(^|/)Cargo\.toml$|^Cargo\.lock$|^deny\.toml$' && run 'dependencies' cargo deny --locked check
+if ((${#packages[@]})); then
+  echo "packages: ${packages[*]}"
+  run 'clippy' cargo clippy "${packages[@]}" --all-targets -- -D warnings
+  run 'tests' cargo test "${packages[@]}"
+  if [[ " ${packages[*]} " =~ \ (--workspace|ferrix-types)\  ]]; then
+    run 'WASM build' cargo build --package ferrix-types --target wasm32-unknown-unknown
+  fi
+fi
+queries_changed && run 'sqlx metadata' check_metadata
+
+if ((${#failed[@]})); then
+  echo "failed: ${failed[*]}"
+  exit 1
+fi
+echo "all affected checks passed"

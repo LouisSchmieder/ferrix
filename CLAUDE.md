@@ -6,24 +6,13 @@ The project language is English: code, comments, docs, issues, branches, commits
 
 ## Before every commit
 
-All four must pass:
+`scripts/check` must pass. It runs the checks that the changes on the branch affect; CI runs all of them, as does `scripts/check --all`.
 
-```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-scripts/check-silenced-lints
-cargo test
-```
-
-When `Cargo.lock` changes, also run `cargo deny --locked check`.
-
-When a workflow in `.github/workflows` changes, also run `actionlint`.
-
-`cargo test` needs `git` and a running PostgreSQL. If the database is missing, start it with `docker compose up --detach --wait`; report tests you could not run.
+It needs `git`, `jq` and a running PostgreSQL. If the database is missing, start it with `docker compose up --detach --wait`; report checks you could not run.
 
 To run the server against that database, set `FERRIX_DATABASE_URL=postgres://ferrix:ferrix@127.0.0.1:5432/ferrix`. The tests do not use this variable.
 
-After changing an SQL query, also in a test, or a migration, update the sqlx metadata as described under "Database queries" in `README.md` and commit `.sqlx`. To only check it, set `DATABASE_URL` and reset the database as described there, then run `cargo sqlx prepare --workspace --check -- --all-targets`. CI also fails if that warns about unused queries.
+After changing an SQL query, also in a test, or a migration, update the sqlx metadata as described under "Database queries" in `README.md` and commit `.sqlx`.
 
 ## Read first
 
@@ -52,7 +41,7 @@ Every text in the UI goes through a translation key. See "Translations" in `docs
 2. Stay within the issue. Report other problems you find instead of fixing them along the way.
 3. Tick off "Done when" items once they are met. Propose changes to their wording in a comment; the maintainer edits them.
 4. An architecture change comes with a new or superseding ADR in the same pull request.
-5. A second agent with fresh context reviews against the issue and `docs/architecture.md`.
+5. A second agent with fresh context reviews against the issue, `docs/architecture.md` and `CODING_STANDARDS.md`. A fix that changes production behaviour after the review gets a second review of that fix before the pull request is reported as ready.
 6. Only the maintainer merges.
 
 ### Implementing a ticket
@@ -61,7 +50,7 @@ Every text in the UI goes through a translation key. See "Translations" in `docs
 
 1. Before the first change, create the branch `<type>/<number>-<short-name>` from an up-to-date `main`, such as `feat/30-health-endpoint`.
 2. Test at the seams given by the matching level under "Testing" in `docs/architecture.md`. They count as agreed. Ask only if no level fits.
-3. After the commit, push the branch and open a pull request with `Closes #<number>` in the description. If a "Done when" item can only be checked after the merge, write `Refs #<number>` instead and close the issue once that item is met.
+3. After the commit, push the branch and open a pull request with `Closes #<number>` in the description. If the issue names anything to do or check after the merge, under any heading, write `Refs #<number>` instead and close the issue once that is done. `scripts/wait-for-ci` waits for the checks of the pushed commit.
 
 `/implement-spec #<epic>` follows the same steps for each ticket: one branch and one pull request per ticket, without an integration branch. A ticket blocked by another starts from `main` after the maintainer has merged the blocking one.
 
