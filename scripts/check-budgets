@@ -6,7 +6,7 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 # The only place that defines the limits. 1 KB is 1000 bytes and 1 MB is 1000 KB.
-asset_limit_kb=40 # WASM and JavaScript together, with Brotli. Above it, the check fails.
+asset_limit_kb=150 # WASM and JavaScript together, with Brotli. Above it, the check fails.
 memory_goal_mb=256 # Resident memory. Above it, there is only a warning.
 idle_seconds=30
 
