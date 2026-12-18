@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT failed_reservation_id IS NOT DISTINCT FROM $2 AS \"stored!\"\n           FROM jobs WHERE id = $1",
+  "query": "SELECT $2 = ANY(failed_reservations) AS \"stored!\"\n           FROM jobs WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -20,5 +20,5 @@
       null
     ]
   },
-  "hash": "19b292f340ee77d9b624471023a5e94aad32428e80b30ba181def3fc4e233383"
+  "hash": "e33de94d0b42710edc86bff3975249c3c2954d61a6383f88a8827f4f4160b176"
 }

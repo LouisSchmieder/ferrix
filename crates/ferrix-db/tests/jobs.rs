@@ -394,12 +394,8 @@ async fn a_job_finally_fails_after_its_last_attempt() {
     assert_eq!(failed.attempts, 3);
     assert_eq!(failed.last_error, "no \u{fffd} voice");
     logs.wait_for("a job finally failed").await;
-    let text = logs.text();
-    let entry = text
-        .lines()
-        .find(|line| line.contains("a job finally failed"))
-        .expect("the log entry");
-    for part in ["ERROR", "fragile", "voice"] {
+    let entry = entry(&logs, "a job finally failed");
+    for part in ["ERROR", "fragile", "voice", r#""attempts":3"#] {
         assert!(entry.contains(part), "{entry}");
     }
 
@@ -708,10 +704,11 @@ async fn a_worker_without_a_valid_reservation_cannot_change_the_job() {
         start(&pool, handlers, settings);
         next(&mut started).await;
 
-        // Stands in for a successor that took the job over.
+        // Stands in for a successor that took the job over, which had also failed before.
         let successor = sqlx::query!(
             r#"UPDATE jobs
-               SET reservation_id = gen_random_uuid(), reserved_until = now() + interval '1 hour'
+               SET reservation_id = gen_random_uuid(), reserved_until = now() + interval '1 hour',
+                   failed_reservations = ARRAY[gen_random_uuid()]
                RETURNING to_jsonb(jobs) AS "job!""#
         )
         .fetch_one(&pool)
@@ -1035,7 +1032,7 @@ async fn a_late_answer_to_a_failed_job_does_not_change_its_log_entry() {
 
 #[tokio::test]
 async fn a_failure_is_recognised_after_another_worker_ran_the_job_again() {
-    for successor_completes in [false, true] {
+    for successor in ["runs", "fails", "completes"] {
         let (logs, _guard) = Logs::capture();
         let (database, pool) = database().await;
         delay_results(&pool).await;
@@ -1053,16 +1050,22 @@ async fn a_failure_is_recognised_after_another_worker_ran_the_job_again() {
         finish.notify_one();
         logs.wait_for(NOT_STORED_YET).await;
         proxy.refuse().await;
-        let (handlers, mut again, finish) = controlled(true);
+        let (handlers, mut again, finish) = controlled(successor == "completes");
         start(&pool, handlers, self::settings());
         next(&mut again).await;
-        if successor_completes {
+        if successor != "runs" {
             finish.notify_one();
-            wait_for_stored_jobs(&pool, 0).await;
+        }
+        match successor {
+            "fails" => logs.wait_for(r#""attempts":2"#).await,
+            "completes" => wait_for_stored_jobs(&pool, 0).await,
+            _ => {}
         }
         proxy.accept_again().await;
 
-        logs.wait_for("a job failed and will run again").await;
+        logs.wait_for(r#""attempts":1"#).await;
+        let entry = entry(&logs, r#""attempts":1"#);
+        assert!(entry.contains("a job failed and will run again"), "{entry}");
         assert!(!logs.text().contains(LOST), "{}", logs.text());
     }
 }
@@ -1084,10 +1087,11 @@ async fn a_reservation_lost_before_an_unanswered_result_is_logged() {
         start(&proxy.pool(&database), handlers, impatient());
         next(&mut started).await;
 
-        // Stands in for a successor that took the job over.
+        // Stands in for a successor that took the job over, which had also failed before.
         sqlx::query!(
             "UPDATE jobs SET reservation_id = gen_random_uuid(),
-                             reserved_until = now() + interval '1 hour'"
+                             reserved_until = now() + interval '1 hour',
+                             failed_reservations = ARRAY[gen_random_uuid()]"
         )
         .execute(&pool)
         .await
@@ -1126,6 +1130,39 @@ async fn a_job_that_is_gone_before_its_result_is_sent_had_lost_its_reservation()
             .await
             .expect("the job should be deleted");
         drop(connection);
+
+        logs.wait_for(message).await;
+    }
+}
+
+#[tokio::test]
+async fn a_job_that_is_gone_after_its_result_was_rejected_had_lost_its_reservation() {
+    for (succeeds, message) in LOST_RESULTS {
+        let (logs, _guard) = Logs::capture();
+        let (_database, pool) = database().await;
+        create(&pool, &greet("Ada")).await;
+        let (handlers, mut started, finish) = controlled(succeeds);
+        start(&pool, handlers, settings());
+        next(&mut started).await;
+
+        sqlx::raw_sql(
+            "CREATE FUNCTION reject() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+                 RAISE 'rejected';
+             END $$;
+             CREATE TRIGGER reject BEFORE UPDATE OR DELETE ON jobs
+                 FOR EACH ROW EXECUTE FUNCTION reject();",
+        )
+        .execute(&pool)
+        .await
+        .expect("the trigger");
+        finish.notify_one();
+        logs.wait_for(NOT_STORED_YET).await;
+        // Stands in for a successor that completed the job. Both statements are one transaction.
+        sqlx::raw_sql("DROP TRIGGER reject ON jobs; DELETE FROM jobs;")
+            .execute(&pool)
+            .await
+            .expect("the job should be deleted");
 
         logs.wait_for(message).await;
     }

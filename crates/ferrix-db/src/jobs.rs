@@ -552,10 +552,10 @@ async fn store_persistently(
             Err(error) => {
                 let result = result.as_ref().err().map_or("completed", String::as_str);
                 warn!(kind, result, %error, "cannot store the result of a job yet");
+                // Without a connection, or if PostgreSQL rejected it, the try stored nothing.
+                unanswered |= sent && !matches!(error, sqlx::Error::Database(_));
             }
         }
-        // Without a connection, the try cannot have stored anything.
-        unanswered |= sent;
         tokio::time::sleep(settings.poll_interval).await;
     }
 }
@@ -585,7 +585,7 @@ async fn fail(
         "UPDATE jobs
          SET reservation_id = NULL,
              reserved_until = NULL,
-             failed_reservation_id = reservation_id,
+             failed_reservations = array_append(failed_reservations, reservation_id),
              last_error = $3,
              run_at = now() + make_interval(
                  secs => least($4 * power(2::float8, least(attempts - 1, 60)), $5)
@@ -604,7 +604,7 @@ async fn fail(
         return Ok(Answer::Stored);
     }
     let stored_earlier = sqlx::query_scalar!(
-        r#"SELECT failed_reservation_id IS NOT DISTINCT FROM $2 AS "stored!"
+        r#"SELECT $2 = ANY(failed_reservations) AS "stored!"
            FROM jobs WHERE id = $1"#,
         id,
         reservation_id,
