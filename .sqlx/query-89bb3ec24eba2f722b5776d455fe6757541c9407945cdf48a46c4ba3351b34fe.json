@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET reserved_until = now() + make_interval(secs => $3)\n         WHERE id = $1 AND reservation_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89bb3ec24eba2f722b5776d455fe6757541c9407945cdf48a46c4ba3351b34fe"
+}

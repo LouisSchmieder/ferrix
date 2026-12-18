@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::io;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,6 +19,9 @@ use time::OffsetDateTime;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout_at};
 use tracing::{error, warn};
+
+/// The last error of a job whose worker died during the last attempt.
+const ABANDONED: &str = "the reservation expired during the last attempt";
 
 /// A kind of job. The value is the payload and is stored as JSON.
 ///
@@ -114,8 +117,11 @@ pub struct WorkerSettings {
     pub poll_interval: Duration,
     /// How many jobs run at once.
     pub concurrency: u32,
-    /// How long a job stays reserved.
+    /// How long a job stays reserved. If its worker dies, another one takes over after this time.
     pub reservation: Duration,
+    /// How often the reservation of a running job is extended. Well below `reservation`, so that
+    /// one failed extension does no harm.
+    pub extension_interval: Duration,
     /// How long a job waits after its first failure. The delay doubles with each further one.
     pub retry_delay: Duration,
     /// The longest delay between two attempts.
@@ -130,6 +136,7 @@ impl Default for WorkerSettings {
             poll_interval: Duration::from_secs(1),
             concurrency: 4,
             reservation: Duration::from_secs(60),
+            extension_interval: Duration::from_secs(20),
             retry_delay: Duration::from_secs(10),
             max_retry_delay: Duration::from_secs(60 * 60),
             database_timeout: Duration::from_secs(5),
@@ -176,6 +183,9 @@ impl Worker {
             let free = usize::try_from(self.settings.concurrency)
                 .unwrap_or(usize::MAX)
                 .saturating_sub(running.len());
+            if let Err(error) = self.fail_abandoned().await {
+                error!(%error, "cannot look for abandoned jobs");
+            }
             if free > 0 {
                 match self.reserve(free).await {
                     Ok(jobs) => {
@@ -233,7 +243,49 @@ impl Worker {
         Ok(())
     }
 
-    /// Reserves up to `limit` due jobs. The single statement is its own short transaction, so none
+    /// Marks jobs as failed whose last attempt ended with the death of its worker. A job that
+    /// crashes the process every time therefore stops at some point.
+    async fn fail_abandoned(&self) -> Result<(), sqlx::Error> {
+        let abandoned = limited(
+            &self.pool,
+            self.settings.database_timeout,
+            async |connection| {
+                sqlx::query!(
+                    r#"WITH abandoned AS MATERIALIZED (
+                       SELECT id FROM jobs
+                       WHERE failed_at IS NULL
+                         AND reserved_until <= now()
+                         AND attempts >= max_attempts
+                       FOR UPDATE SKIP LOCKED
+                   )
+                   UPDATE jobs
+                   SET reservation_id = NULL,
+                       reserved_until = NULL,
+                       last_error = $1,
+                       failed_at = now()
+                   FROM abandoned
+                   WHERE jobs.id = abandoned.id
+                   RETURNING jobs.id, kind, attempts"#,
+                    ABANDONED,
+                )
+                .fetch_all(connection)
+                .await
+            },
+        )
+        .await?;
+        for job in abandoned {
+            error!(
+                id = job.id,
+                kind = job.kind,
+                attempts = job.attempts,
+                error = ABANDONED,
+                "a job finally failed"
+            );
+        }
+        Ok(())
+    }
+
+    /// Reserves up to `limit` due jobs, including those whose worker died. The single statement is its own short transaction, so none
     /// is open while a handler runs.
     async fn reserve(&self, limit: usize) -> Result<Vec<ReservedJob>, sqlx::Error> {
         limited(
@@ -245,7 +297,8 @@ impl Worker {
                     r#"WITH due AS MATERIALIZED (
                    SELECT id FROM jobs
                    WHERE failed_at IS NULL
-                     AND reservation_id IS NULL
+                     AND (reservation_id IS NULL OR reserved_until <= now())
+                     AND attempts < max_attempts
                      AND run_at <= now()
                      AND kind = ANY($1)
                    ORDER BY run_at, id
@@ -278,13 +331,38 @@ async fn attempt(pool: PgPool, handler: Handler, job: ReservedJob, settings: Wor
         payload,
         reservation_id,
     } = job;
-    let Err(error) = run_handler(handler, payload).await else {
+    let mut handler = pin!(run_handler(handler, payload));
+    let result = loop {
+        tokio::select! {
+            result = &mut handler => break result,
+            () = tokio::time::sleep(settings.extension_interval) => {}
+        }
+        let extended = limited(&pool, settings.database_timeout, async |connection| {
+            extend(connection, id, reservation_id, settings.reservation).await
+        })
+        .await;
+        match extended {
+            Ok(true) => {}
+            // Another worker runs the job now. Returning aborts the handler.
+            Ok(false) => {
+                warn!(
+                    id,
+                    kind, "a running job lost its reservation and was aborted"
+                );
+                return;
+            }
+            Err(error) => warn!(id, kind, %error, "cannot extend the reservation of a job"),
+        }
+    };
+    let Err(error) = result else {
         let completed = limited(&pool, settings.database_timeout, async |connection| {
             complete(connection, id, reservation_id).await
         })
         .await;
-        if let Err(error) = completed {
-            error!(id, kind, %error, "cannot delete a completed job");
+        match completed {
+            Ok(true) => {}
+            Ok(false) => warn!(id, kind, "a job was completed after losing its reservation"),
+            Err(error) => error!(id, kind, %error, "cannot delete a completed job"),
         }
         return;
     };
@@ -364,19 +442,39 @@ async fn fail(
     .await
 }
 
+/// Returns whether the reservation was still valid.
+async fn extend(
+    connection: &mut PgConnection,
+    id: i64,
+    reservation_id: Uuid,
+    reservation: Duration,
+) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query!(
+        "UPDATE jobs SET reserved_until = now() + make_interval(secs => $3)
+         WHERE id = $1 AND reservation_id = $2",
+        id,
+        reservation_id,
+        reservation.as_secs_f64(),
+    )
+    .execute(connection)
+    .await?;
+    Ok(updated.rows_affected() > 0)
+}
+
+/// Returns whether the reservation was still valid.
 async fn complete(
     connection: &mut PgConnection,
     id: i64,
     reservation_id: Uuid,
-) -> Result<(), sqlx::Error> {
-    sqlx::query!(
+) -> Result<bool, sqlx::Error> {
+    let deleted = sqlx::query!(
         "DELETE FROM jobs WHERE id = $1 AND reservation_id = $2",
         id,
         reservation_id,
     )
     .execute(connection)
     .await?;
-    Ok(())
+    Ok(deleted.rows_affected() > 0)
 }
 
 /// Runs `query` and gives up after `limit`. Without it, a connection that has silently died would

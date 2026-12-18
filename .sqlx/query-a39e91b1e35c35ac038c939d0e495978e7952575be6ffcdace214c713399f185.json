@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs\n               SET reservation_id = gen_random_uuid(), reserved_until = now() + interval '1 hour'\n               RETURNING to_jsonb(jobs) AS \"job!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "job!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a39e91b1e35c35ac038c939d0e495978e7952575be6ffcdace214c713399f185"
+}

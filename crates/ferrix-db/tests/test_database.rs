@@ -3,9 +3,11 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use std::net::TcpListener;
+use std::time::Duration;
 
 use ferrix_db::test_database::TestDatabase;
 use sqlx::{Connection, PgConnection};
+use tokio::time::{sleep, timeout};
 
 async fn connect(url: &str) -> PgConnection {
     PgConnection::connect(url)
@@ -13,14 +15,23 @@ async fn connect(url: &str) -> PgConnection {
         .expect("the test database should accept connections")
 }
 
+/// The removal may take a moment longer than the test that used the database.
 async fn assert_removed(url: &str) {
     const UNKNOWN_DATABASE: &str = "3D000";
 
-    let error = PgConnection::connect(url)
-        .await
-        .expect_err("the test database should be gone");
-    let code = error.as_database_error().and_then(|error| error.code());
-    assert_eq!(code.as_deref(), Some(UNKNOWN_DATABASE), "{error}");
+    timeout(Duration::from_secs(10), async {
+        loop {
+            if let Err(error) = PgConnection::connect(url).await {
+                let code = error.as_database_error().and_then(|error| error.code());
+                if code.as_deref() == Some(UNKNOWN_DATABASE) {
+                    return;
+                }
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the test database should be gone");
 }
 
 async fn has_migration_history(url: &str) -> bool {
