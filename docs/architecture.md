@@ -32,6 +32,7 @@ All of this is one process, built as the single binary `ferrix`.
 | HTTP | axum on Tokio | |
 | UI | Leptos, server-rendered with islands; Tailwind and a small component set of our own | [ADR-0003](adr/0003-leptos-islands.md) |
 | Database | PostgreSQL only, through sqlx | [ADR-0002](adr/0002-postgresql-with-sqlx.md) |
+| Jobs and events | Our own queue on PostgreSQL | [ADR-0012](adr/0012-own-job-queue-and-events.md) |
 | Git | `git` binary for protocol and writes, gix for reads | [ADR-0005](adr/0005-git-binary-and-gix.md) |
 | SSH | russh, built in | [ADR-0006](adr/0006-built-in-ssh.md) |
 | Telemetry | `tracing`, Prometheus, optional OTLP export | |
@@ -96,6 +97,16 @@ Results derived from commits and objects, such as diffs and highlighted files, a
 Fetch works the same way with `git upload-pack` and needs no hook. HTTP uses the smart protocol, version 2 included.
 
 SSH accepts public keys only and runs nothing but `git-upload-pack` and `git-receive-pack`. Shells, forwarding, compression and certificates are off. Connections, login time and attempts are limited. SSH can be disabled.
+
+## Database, jobs and events
+
+- PostgreSQL 18 is the minimum version. Compose and CI use the same major version.
+- All migrations live in `ferrix-db`, in one sequence. Each table still belongs to one crate.
+- If the database cannot be reached at start-up, the server exits with a clear error.
+- An event is stored in the transaction of the change it describes and becomes one job per subscriber ([ADR-0012](adr/0012-own-job-queue-and-events.md)). `ferrix-server` connects events to subscribers; the sender does not know them.
+- A job can run more than once and in any order. Handlers must tolerate both.
+- A failing job is retried with growing delays, 10 attempts by default; a kind of job can set its own number. After the last attempt it is marked as failed and logged as an error.
+- Completed jobs are deleted at once, failed jobs and events after 30 days.
 
 ## Merge requests
 

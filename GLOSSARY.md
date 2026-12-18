@@ -22,6 +22,20 @@ Only the Git data of a project.
 **Visibility**:
 Who can read without being a member: nobody (**private**) or every signed-in user (**internal**).
 
+## Background work
+
+**Event**:
+A stored record that something happened, such as a push. It is written together with the change it describes.
+_Avoid_: Message, notification
+
+**Subscriber**:
+A part of Ferrix that reacts to a kind of event.
+_Avoid_: Listener, consumer
+
+**Job**:
+A unit of work that Ferrix does in the background and repeats after a failure.
+_Avoid_: Task; CI job (that work belongs to the external CI system)
+
 ## People and access
 
 **User**:
