@@ -91,7 +91,7 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 
 The design book shows every component with its variants and states ([ADR-0013](adr/0013-own-design-book.md)).
 
-- The components live in `ferrix-web`. `ferrix-design-book` contains only their examples and the export to static files.
+- The components live in `ferrix-web`. `ferrix-design-book` contains their examples, the navigation and the export to static files.
 - It loads the same CSS and WASM as the product.
 - It has no server, so islands that call server functions do not work in it.
 - It is deployed to GitHub Pages, separate from any instance.
@@ -234,7 +234,7 @@ Tests run against real components instead of mocks.
 | Git | `ferrix-git` | Real repositories in SHA-1 and SHA-256 |
 | Protocol | Clone, fetch, push, force push, rejected push, large repository, aborted transfer | Real `git` client against a running server, over HTTPS and SSH |
 | Permissions | Every role against every action on every entry point | One table; an endpoint without an entry fails the test |
-| Design book | Every component has an example | A test that fails if one is missing |
+| Design book | Every component has an example | A test that fails if a component has none; whether all variants and states are shown is left to review |
 | Browser | Components, themes and mode | Playwright and axe at the design book, CI only |
 | | Sign in, open, comment on and merge a merge request | Playwright against a running server, CI only |
 | Budgets | WASM and JavaScript size (fails the check), idle memory (reported only) | `scripts/check-budgets` on a release build, CI only |

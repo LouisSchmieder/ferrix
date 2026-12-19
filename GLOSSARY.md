@@ -110,7 +110,7 @@ A named set of colours for the whole user interface. Every theme has a light and
 _Avoid_: Skin, colour scheme
 
 **Mode**:
-Which variant of the theme is shown: **light**, **dark** or **system**, which follows the user's device.
+The setting that selects the variant of the theme: **light**, **dark** or **system**, which follows the user's device.
 _Avoid_: Theme (when light or dark is meant)
 
 **Component**:
