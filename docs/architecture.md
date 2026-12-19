@@ -23,7 +23,7 @@ Terms follow the [glossary](../GLOSSARY.md). The reasons behind the main decisio
                              local disk
 ```
 
-All of this is one process, built as the single binary `ferrix`.
+All of this is one process, built as the single binary `ferrix`. The [design book](#design-book) is a separate website and not part of it.
 
 ## Stack
 
@@ -31,6 +31,7 @@ All of this is one process, built as the single binary `ferrix`.
 |---|---|---|
 | HTTP | axum on Tokio | |
 | UI | Leptos, server-rendered with islands; Tailwind and a small component set of our own | [ADR-0003](adr/0003-leptos-islands.md) |
+| Design book | A static website of our own, rendered with Leptos | [ADR-0013](adr/0013-own-design-book.md) |
 | Syntax highlighting | `arborium` (Tree-sitter), on the server only, with a fixed list of languages | [Comparison](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7854459799) |
 | Database | PostgreSQL only, through sqlx | [ADR-0002](adr/0002-postgresql-with-sqlx.md) |
 | Jobs and events | Our own queue on PostgreSQL | [ADR-0012](adr/0012-own-job-queue-and-events.md) |
@@ -46,8 +47,9 @@ A crate is created when its first epic starts.
 
 | Layer | Crate | Responsibility |
 |---|---|---|
-| 4 Binary | `ferrix-server` | Configuration, start-up, command line, wiring |
-| 3 Entry points | `ferrix-web` | Leptos pages and islands |
+| 4 Binaries | `ferrix-server` | Configuration, start-up, command line, wiring |
+| | `ferrix-design-book` | Exports the design book as static files; not part of the binary `ferrix` |
+| 3 Entry points | `ferrix-web` | Leptos pages, islands and components |
 | | `ferrix-api` | Public JSON API under `/api/v1` |
 | | `ferrix-transport` | Git over HTTP and SSH |
 | 2 Domain | `ferrix-merge-requests` | Merge requests, reviews, merge rules, merging |
@@ -67,6 +69,7 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 4. Anything that has to flow the other way travels as an event stored in the database.
 5. Entry points translate and authenticate. Rules live in the domain, so web, API and Git transport behave the same. In particular, Leptos server functions call domain functions and contain no logic of their own.
 6. In the WASM build, `ferrix-web` depends on `ferrix-types` and on no other Ferrix crate.
+7. `ferrix-design-book` depends on `ferrix-web`. No other crate depends on `ferrix-design-book`.
 
 ## Pages and assets
 
@@ -75,6 +78,23 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 - Other builds read the assets from `target/site` and work without them.
 - WASM and JavaScript together must stay within a budget, measured with Brotli. `scripts/check-budgets` defines it, and CI fails above it.
 - Assets are served below `/-/assets/`. Everything that belongs to the instance lives below `/-/`, apart from the paths of groups and projects.
+
+## Themes and mode
+
+- A theme always has a light and a dark variant. The mode (light, dark or system) is independent of the theme and selects the variant.
+- v1 has two built-in themes: the standard one and one with high contrast. Users and admins cannot define their own.
+- Theme and mode are kept in `localStorage`, so the choice applies to one browser.
+- A small inline script in the `<head>` applies them before the first paint. A later Content Security Policy has to allow this script.
+- Without JavaScript, the standard theme and the mode "system" apply.
+
+## Design book
+
+The design book shows every component with its variants and states ([ADR-0013](adr/0013-own-design-book.md)).
+
+- The components live in `ferrix-web`. `ferrix-design-book` contains their examples, the navigation and the export to static files.
+- It loads the same CSS and WASM as the product.
+- It has no server, so islands that call server functions do not work in it.
+- It is deployed to GitHub Pages, separate from any instance.
 
 ## Git access
 
@@ -214,10 +234,12 @@ Tests run against real components instead of mocks.
 | Git | `ferrix-git` | Real repositories in SHA-1 and SHA-256 |
 | Protocol | Clone, fetch, push, force push, rejected push, large repository, aborted transfer | Real `git` client against a running server, over HTTPS and SSH |
 | Permissions | Every role against every action on every entry point | One table; an endpoint without an entry fails the test |
-| Browser | Sign in, open, comment on and merge a merge request | Playwright, CI only |
+| Design book | Every component has an example | A test that fails if a component has none; whether all variants and states are shown is left to review |
+| Browser | Components, themes and mode | Playwright and axe at the design book, CI only |
+| | Sign in, open, comment on and merge a merge request | Playwright against a running server, CI only |
 | Budgets | WASM and JavaScript size (fails the check), idle memory (reported only) | `scripts/check-budgets` on a release build, CI only |
 
-`cargo nextest run` runs everything except the last two and the doc tests, which `cargo test --workspace --doc` runs. It needs `git` and PostgreSQL, the latter started through Docker Compose. A missing database is a failure with instructions, never a skipped test. The target is under two minutes for a full run.
+`cargo nextest run` runs everything except the levels Browser and Budgets and the doc tests, which `cargo test --workspace --doc` runs. It needs `git` and PostgreSQL, the latter started through Docker Compose. A missing database is a failure with instructions, never a skipped test. The target is under two minutes for a full run.
 
 A test that runs for 30 seconds is ended and fails under its name. The limit is in `.config/nextest.toml` and applies to every `cargo nextest run`, locally and in CI. Doc tests have none.
 
@@ -229,6 +251,7 @@ GitHub Actions, with the same commands as on a developer's machine:
 - **Pull request, separate job:** browser tests; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets
 - **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
 - **After a merge that changes dependencies, and daily:** store the compiled dependencies that pull requests reuse. Pull requests only read these caches, and Cargo compiles whatever a cache does not contain.
+- **After every merge to `main`:** deploy the design book to GitHub Pages
 - **Version tag:** build the release
 
 In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7855561221), before most features existed, an idle Ferrix took 8 MB of memory. The soft goal of 256 MB therefore stays, and every pull request shows the current value.
