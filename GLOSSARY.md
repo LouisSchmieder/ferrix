@@ -102,3 +102,25 @@ The display of one kind of report inside a merge request.
 
 **Baseline**:
 The report on the target branch that a merge request's report is compared with.
+
+## Appearance
+
+**Theme**:
+A named set of colours for the whole user interface. Every theme has a light and a dark variant.
+_Avoid_: Skin, colour scheme
+
+**Mode**:
+Which variant of the theme is shown: **light**, **dark** or **system**, which follows the user's device.
+_Avoid_: Theme (when light or dark is meant)
+
+**Component**:
+A reusable building block of the user interface, such as a button or a dialog.
+_Avoid_: Widget (that shows a report)
+
+**Design book**:
+The website that shows every component with its variants and states, separate from any instance.
+_Avoid_: Storybook (that is a tool Ferrix does not use), style guide
+
+**Example**:
+One component in one variant or state, as shown in the design book.
+_Avoid_: Story
