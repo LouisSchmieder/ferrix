@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # The two builds of this crate: the islands as WASM for the browser, and the pages for the server.
-hydrate = ["dep:wasm-bindgen", "leptos/hydrate"]
+hydrate = ["dep:wasm-bindgen", "dep:web-sys", "leptos/hydrate"]
 ssr = [
     "dep:any_spawner",
     "dep:axum",
@@ -32,8 +32,16 @@ leptos = { version = "0.8.23", features = ["islands"] }
 leptos_axum = { version = "0.8.10", optional = true }
 # Only the server translates: islands get translated texts as props, see ADR-0014.
 leptos_i18n = { version = "0.6.4", default-features = false, optional = true }
+serde = { version = "1.0.230", features = ["derive"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"], optional = true }
 wasm-bindgen = { version = "0.2.129", optional = true }
+web-sys = { version = "0.3.107", features = [
+    "Document",
+    "Element",
+    "HtmlSelectElement",
+    "Storage",
+    "Window",
+], optional = true }
 
 [build-dependencies]
 leptos_i18n_build = "0.6.4"

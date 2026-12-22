@@ -1,9 +1,12 @@
 //! The pages of Ferrix, rendered on the server, and their islands, which also compile to WASM.
 
+mod appearance;
 mod pages;
 
 #[cfg(feature = "ssr")]
 mod assets;
+#[cfg(feature = "ssr")]
+mod layout;
 #[cfg(feature = "ssr")]
 mod server;
 #[cfg(feature = "ssr")]

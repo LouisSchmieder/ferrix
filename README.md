@@ -4,7 +4,7 @@ Ferrix is a lightweight, self-hosted Git platform where every pipeline result is
 
 ## Status
 
-Ferrix is in early development and not usable yet. The server starts, prepares its database, answers a health check and shows a first page with only its name; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
+Ferrix is in early development and not usable yet. The server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Build
 
@@ -20,7 +20,7 @@ This builds the server without the WASM, JavaScript and CSS of its pages. [cargo
 cargo install cargo-leptos@0.3.11 --locked
 ```
 
-It downloads the matching `wasm-bindgen` and `wasm-opt` by itself. A release build contains the assets, so `target/release/ferrix` runs without any further files:
+It downloads the matching `wasm-bindgen`, `wasm-opt` and [Tailwind](https://tailwindcss.com/) by itself. A release build contains the assets, so `target/release/ferrix` runs without any further files:
 
 ```sh
 cargo leptos build --release --precompress
