@@ -6,6 +6,10 @@ import { expect, test } from "@playwright/test";
 import { DESIGN_BOOK } from "../addresses.ts";
 import { waitForIslands } from "../support.ts";
 
+// Firefox computes the edges of boxes that end at the same place with rounding errors of a few
+// millionths of a pixel, so edges are compared with this tolerance.
+const ROUNDING = 0.01;
+
 test("Tab moves between the tabs and Enter opens one", async ({ page }) => {
   await page.goto(`${DESIGN_BOOK}tabs/pages/`);
   await waitForIslands(page);
@@ -33,12 +37,12 @@ test("the focus ring of every tab is shown whole", async ({ page }) => {
     await page.keyboard.press("Tab");
     await expect(link).toBeFocused();
     // The box of the focus ring, which the navigation must not clip; it scrolls sideways.
-    const clipped = await link.evaluate((element) => {
+    const clipped = await link.evaluate((element, rounding) => {
       const style = getComputedStyle(element);
       if (style.outlineStyle === "none" || parseFloat(style.outlineWidth) <= 0) {
         return "no focus ring";
       }
-      const outside = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const outside = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset) - rounding;
       const ring = element.getBoundingClientRect();
       const frame = element.closest("nav")?.getBoundingClientRect();
       if (frame === undefined) {
@@ -49,7 +53,7 @@ test("the focus ring of every tab is shown whole", async ({ page }) => {
         : ring.left - outside < frame.left || ring.right + outside > frame.right
           ? "left or right"
           : null;
-    });
+    }, ROUNDING);
     expect(clipped, `the focus ring of ${await link.textContent()} is cut off`).toBeNull();
   }
 });
@@ -67,6 +71,6 @@ test.describe("on a phone", () => {
       element.querySelector("li:last-child")?.getBoundingClientRect().right ?? Infinity,
     ]);
     expect(scrolls, "the tabs are wider than the screen").toBe(true);
-    expect(line, "the right end of the line").toBeGreaterThanOrEqual(lastTab);
+    expect(line, "the right end of the line").toBeGreaterThanOrEqual(lastTab - ROUNDING);
   });
 });
