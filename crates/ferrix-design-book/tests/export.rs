@@ -163,3 +163,43 @@ fn missing_assets_are_named_with_the_command_that_builds_them() {
     assert!(error.contains("ferrix.wasm"), "{error}");
     assert!(error.contains("scripts/build-design-book"), "{error}");
 }
+
+/// Every file below `directory`, relative to `root`.
+fn files(root: &Path, directory: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(directory).expect("a directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(files(root, &path));
+        } else {
+            found.push(path.strip_prefix(root).expect("a file below").to_owned());
+        }
+    }
+    found
+}
+
+#[test]
+fn the_website_contains_nothing_but_the_pages_and_their_assets() {
+    let output = exported("contents");
+
+    // GitHub Pages publishes the whole directory.
+    let mut expected: Vec<PathBuf> = [
+        "assets/design-book.css",
+        "assets/ferrix.css",
+        "assets/ferrix.js",
+        "assets/ferrix.wasm",
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .collect();
+    expected.extend(
+        pages(&output)
+            .iter()
+            .map(|page| page.strip_prefix(&output).expect("a page below").to_owned()),
+    );
+    expected.sort();
+    let mut actual = files(&output, &output);
+    actual.sort();
+
+    assert_eq!(actual, expected);
+}

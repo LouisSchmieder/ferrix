@@ -1,0 +1,59 @@
+name: Design book
+
+# Publishes the design book of `main` on GitHub Pages, after every merge and whatever it changes.
+# Pull requests offer it as an artifact instead, in `pull-request.yml`.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only runs of `main` share a group, because they deploy to the same website; runs of other branches
+# only build, and must not replace a run of `main` that waits. Without `cancel-in-progress`, so that a
+# running deployment is never stopped halfway; a newer run of `main` that waits replaces an older one.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('pages-{0}', github.ref) }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/restore-dependencies
+        with:
+          name: design-book
+      - uses: ./.github/actions/install-cargo-leptos
+      - run: scripts/build-design-book
+      # GitHub Pages publishes everything in the directory, which the tests of `ferrix-design-book`
+      # limit to the pages and their assets.
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: target/design-book
+
+  deploy:
+    name: Deploy
+    needs: build
+    # A manual run may start from any branch, but only `main` is published.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Only this job may publish the website.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
