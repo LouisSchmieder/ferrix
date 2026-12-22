@@ -48,7 +48,7 @@ pub fn Notice(
     let (box_class, accent_class) = variant.classes();
     view! {
         <div class=format!(
-            "flex w-full gap-3 rounded-md border border-l-4 px-4 py-3 text-text {box_class}",
+            "flex w-full gap-3 rounded-md border-l-4 px-4 py-3 text-text {box_class}",
         )>
             // Centred on the first line of the title, which is 21px high.
             <span class=format!("mt-[2.5px] {accent_class}")>

@@ -4,7 +4,7 @@ use leptos::prelude::*;
 /// space scrolls sideways inside its frame instead.
 const TABLE_CLASS: &str = "w-full border-collapse text-left \
     [&_:is(th,td)]:px-4 [&_:is(th,td)]:py-2 [&_:is(th,td)]:whitespace-nowrap \
-    [&_th]:font-medium [&_th]:text-text-muted [&_thead]:bg-panel-subtle \
+    [&_th]:text-sm [&_th]:font-semibold [&_th]:text-text-muted [&_tbody_tr:hover]:bg-panel-subtle \
     [&_tr]:border-b [&_tr]:border-border [&_tbody_tr:last-child]:border-b-0";
 
 /// A `<table>` in a frame that scrolls sideways when the table is wider than the screen, while the
@@ -12,7 +12,8 @@ const TABLE_CLASS: &str = "w-full border-collapse text-left \
 /// and `<td>` cells.
 ///
 /// The frame can be focused, so that the keyboard can scroll it with the arrow keys, and screen
-/// readers announce it under `label`, such as "Pipelines".
+/// readers announce it under `label`, such as "Pipelines". It is a stop for Tab even when the
+/// table fits, because knowing whether it overflows would need an island.
 #[component]
 pub fn Table(#[prop(into)] label: String, children: Children) -> impl IntoView {
     view! {
