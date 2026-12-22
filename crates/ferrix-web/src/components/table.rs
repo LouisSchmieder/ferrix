@@ -1,5 +1,3 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use leptos::prelude::*;
 
 /// The cells: 8px × 16px, on one line, so that a row is about 40px high. A table wider than its
@@ -17,53 +15,32 @@ const TABLE_CLASS: &str = "w-full border-collapse text-left \
 /// readers announce it under `label`, such as "Pipelines". It is a stop for Tab even when the
 /// table fits, because knowing whether it overflows would need an island.
 ///
-/// `label` is the hidden caption of the table, which also names the frame, so that both have the
-/// same name. Its id is counted up on the server, so the component is not for islands, where the
-/// browser would count differently.
+/// `label` names both the frame and the table, the latter through a hidden caption.
 #[component]
 pub fn Table(#[prop(into)] label: String, children: Children) -> impl IntoView {
-    let caption = format!(
-        "table-caption-{}",
-        NEXT_CAPTION.fetch_add(1, Ordering::Relaxed)
-    );
-    let labelled_by = caption.clone();
+    let caption = label.clone();
     view! {
         <div
             role="region"
-            aria-labelledby=labelled_by
+            aria-label=label
             tabindex="0"
             class="w-full max-w-full overflow-x-auto rounded-lg border border-border bg-panel"
         >
             <table class=TABLE_CLASS>
-                <caption id=caption class="sr-only">
-                    {label}
-                </caption>
+                <caption class="sr-only">{caption}</caption>
                 {children()}
             </table>
         </div>
     }
 }
 
-/// The number in the id of the next caption. It wraps around instead of overflowing, long after
-/// any page could contain two tables with the same number.
-static NEXT_CAPTION: AtomicU64 = AtomicU64::new(0);
-
 #[cfg(all(test, feature = "ssr"))]
 mod tests {
     use super::*;
     use crate::components::tests::html;
 
-    /// The value of the first `attribute="…"` in `html`.
-    fn attribute<'a>(html: &'a str, attribute: &str) -> &'a str {
-        let start = format!(r#"{attribute}=""#);
-        html.split(start.as_str())
-            .nth(1)
-            .and_then(|rest| rest.split('"').next())
-            .unwrap_or_default()
-    }
-
     #[test]
-    fn a_table_is_a_region_that_the_keyboard_can_reach_named_by_its_caption() {
+    fn a_table_is_a_named_region_that_the_keyboard_can_reach_with_a_caption_of_the_same_name() {
         let table = html(|| {
             view! {
                 <Table label="Pipelines">
@@ -75,23 +52,12 @@ mod tests {
         let region = table.split('>').next().unwrap_or_default();
         assert!(region.starts_with("<div"), "{table}");
         assert!(region.contains(r#"role="region""#), "{table}");
+        assert!(region.contains(r#"aria-label="Pipelines""#), "{table}");
         assert!(region.contains(r#"tabindex="0""#), "{table}");
-        let caption = table.split("<caption").nth(1).unwrap_or_default();
-        let id = attribute(caption, "id");
-        assert!(!id.is_empty(), "{table}");
-        assert_eq!(attribute(region, "aria-labelledby"), id, "{table}");
-        assert!(caption.contains(">Pipelines</caption>"), "{table}");
-        assert!(table.contains("<td>main</td>"), "{table}");
-    }
-
-    #[test]
-    fn two_tables_have_captions_with_different_ids() {
-        let first = html(|| view! { <Table label="Pipelines">""</Table> });
-        let second = html(|| view! { <Table label="Pipelines">""</Table> });
-
-        assert_ne!(
-            attribute(&first, "aria-labelledby"),
-            attribute(&second, "aria-labelledby")
+        assert!(
+            table.contains(r#"<caption class="sr-only">Pipelines</caption>"#),
+            "{table}"
         );
+        assert!(table.contains("<td>main</td>"), "{table}");
     }
 }
