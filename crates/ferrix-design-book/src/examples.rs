@@ -47,6 +47,9 @@ pub fn components() -> Vec<Component> {
         dropdown_menu(),
         tabs(),
         confirm_dialog(),
+        notice(),
+        table(),
+        empty_state(),
     ]
 }
 
@@ -105,6 +108,7 @@ fn icon() -> Component {
                         <Icon name=IconName::Cross/>
                         <Icon name=IconName::Clock/>
                         <Icon name=IconName::Info/>
+                        <Icon name=IconName::Warning/>
                         <Icon name=IconName::Dot/>
                         <Icon name=IconName::ChevronDown/>
                     }
@@ -622,6 +626,187 @@ fn confirm_dialog() -> Component {
                         >
                             "It can be reopened later."
                         </ConfirmDialog>
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn notice() -> Component {
+    Component {
+        name: "Notice",
+        slug: "notice",
+        examples: vec![
+            Example {
+                slug: "information",
+                title: "Information",
+                view: || {
+                    view! {
+                        <Notice variant=NoticeVariant::Information title="Maintenance on Sunday">
+                            "Pushes are paused from 02:00 to 03:00 UTC."
+                        </Notice>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "success",
+                title: "Success",
+                view: || {
+                    view! {
+                        <Notice variant=NoticeVariant::Success title="Merged into main"/>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "warning",
+                title: "Warning",
+                view: || {
+                    view! {
+                        <Notice variant=NoticeVariant::Warning title="Pipeline outdated">
+                            "The branch changed after the last run. "
+                            <Link href="#">"Show the pipeline"</Link>
+                        </Notice>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "error",
+                title: "Error",
+                view: || {
+                    view! {
+                        <Notice variant=NoticeVariant::Error title="Merge failed">
+                            "The branch has conflicts with main. Resolve them and push again."
+                        </Notice>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "long-text",
+                title: "Long title and details, wrapped",
+                view: || {
+                    view! {
+                        <Notice
+                            variant=NoticeVariant::Warning
+                            title="The pipeline of the target branch is still running, so the merge waits until it has finished and passed on the latest commit of main, which can take several minutes"
+                        >
+                            "The merge request stays open. Ferrix merges it as soon as the pipeline of main has passed, or tells you if it fails, so that nothing reaches main that has not been tested together with it."
+                        </Notice>
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn table() -> Component {
+    Component {
+        name: "Table",
+        slug: "table",
+        examples: vec![
+            Example {
+                slug: "standard",
+                title: "Standard",
+                view: || {
+                    view! {
+                        <Table label="Pipelines">
+                            <thead>
+                                <tr>
+                                    <th scope="col">"Branch"</th>
+                                    <th scope="col">"Status"</th>
+                                    <th scope="col">"Duration"</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>"main"</td>
+                                    <td><Badge variant=BadgeVariant::Success>"Passed"</Badge></td>
+                                    <td>"4 min"</td>
+                                </tr>
+                                <tr>
+                                    <td>"feat/login"</td>
+                                    <td><Badge variant=BadgeVariant::Failure>"Failed"</Badge></td>
+                                    <td>"2 min"</td>
+                                </tr>
+                                <tr>
+                                    <td>"fix/typo"</td>
+                                    <td><Badge variant=BadgeVariant::Pending>"Running"</Badge></td>
+                                    <td>"1 min"</td>
+                                </tr>
+                            </tbody>
+                        </Table>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "long-content",
+                title: "Long content, scrolls sideways",
+                view: || {
+                    view! {
+                        <Table label="Commits">
+                            <thead>
+                                <tr>
+                                    <th scope="col">"Commit"</th>
+                                    <th scope="col">"Message"</th>
+                                    <th scope="col">"Branch"</th>
+                                    <th scope="col">"Author"</th>
+                                    <th scope="col">"Status"</th>
+                                    <th scope="col">"Date"</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>"3f9c2ab"</td>
+                                    <td>"Keep the merge request open while the pipeline of the target branch is still running"</td>
+                                    <td>"feat/1234-keep-merge-requests-open-while-target-pipelines-run"</td>
+                                    <td>"Ada Lovelace"</td>
+                                    <td><Badge variant=BadgeVariant::Success>"Passed"</Badge></td>
+                                    <td>"22 December 2026, 14:03"</td>
+                                </tr>
+                                <tr>
+                                    <td>"a71e04d"</td>
+                                    <td>"Show the failed tests of every job in the cockpit of the merge request"</td>
+                                    <td>"feat/1240-failed-tests-in-the-cockpit"</td>
+                                    <td>"Grace Hopper"</td>
+                                    <td><Badge variant=BadgeVariant::Failure>"Failed"</Badge></td>
+                                    <td>"21 December 2026, 09:47"</td>
+                                </tr>
+                            </tbody>
+                        </Table>
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn empty_state() -> Component {
+    Component {
+        name: "EmptyState",
+        slug: "empty-state",
+        examples: vec![
+            Example {
+                slug: "title-only",
+                title: "Title only",
+                view: || view! { <EmptyState title="No pipelines yet"/> }.into_any(),
+            },
+            Example {
+                slug: "with-action",
+                title: "With a description and an action",
+                view: || {
+                    view! {
+                        <EmptyState title="No merge requests yet">
+                            <p>"Push a branch and open a merge request to see it here."</p>
+                            <Button variant=ButtonVariant::Primary>"New merge request"</Button>
+                        </EmptyState>
                     }
                     .into_any()
                 },

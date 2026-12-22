@@ -7,18 +7,24 @@ mod badge;
 mod button;
 mod confirm_dialog;
 mod dropdown_menu;
+mod empty_state;
 mod form;
 mod icon;
 mod link;
+mod notice;
+mod table;
 mod tabs;
 
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonVariant};
 pub use confirm_dialog::ConfirmDialog;
 pub use dropdown_menu::{DropdownMenu, MenuLink};
+pub use empty_state::EmptyState;
 pub use form::{Checkbox, Select, SelectOption, TextArea, TextField, TextFieldKind};
 pub use icon::{Icon, IconName};
 pub use link::{Link, LinkVariant};
+pub use notice::{Notice, NoticeVariant};
+pub use table::Table;
 pub use tabs::{Tab, Tabs};
 
 #[cfg(all(test, feature = "ssr"))]
