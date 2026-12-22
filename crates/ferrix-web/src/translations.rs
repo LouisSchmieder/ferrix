@@ -57,7 +57,10 @@ mod tests {
     #[test]
     fn languages_are_sorted_by_weight_which_is_1_without_one() {
         assert_eq!(by_preference("de;q=0.5, en, fr;q=0.9"), ["en", "fr", "de"]);
-        assert_eq!(by_preference("de, en"), ["de", "en"]);
+        assert_eq!(
+            by_preference("a, b;q=0.5, c, d, e;q=0.5, f"),
+            ["a", "c", "d", "f", "b", "e"]
+        );
     }
 
     #[test]
@@ -70,6 +73,7 @@ mod tests {
     fn the_weight_is_found_in_every_spelling() {
         assert_eq!(by_preference("de;Q=0, en;q=0.1"), ["en"]);
         assert_eq!(by_preference("de; q = 0, en;q=0.1"), ["en"]);
+        assert_eq!(by_preference("en;q=0.1, de; q = 0.5"), ["de", "en"]);
         assert_eq!(by_preference("de;level=1;q=0, en;q=0.1"), ["en"]);
     }
 
