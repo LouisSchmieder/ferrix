@@ -686,6 +686,21 @@ fn notice() -> Component {
                     .into_any()
                 },
             },
+            Example {
+                slug: "long-text",
+                title: "Long title and details, wrapped",
+                view: || {
+                    view! {
+                        <Notice
+                            variant=NoticeVariant::Warning
+                            title="The pipeline of the target branch is still running, so the merge waits until it has finished and passed on the latest commit of main, which can take several minutes"
+                        >
+                            "The merge request stays open. Ferrix merges it as soon as the pipeline of main has passed, or tells you if it fails, so that nothing reaches main that has not been tested together with it."
+                        </Notice>
+                    }
+                    .into_any()
+                },
+            },
         ],
     }
 }
