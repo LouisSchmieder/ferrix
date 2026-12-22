@@ -36,7 +36,7 @@ pub(crate) fn overview(components: &[Component]) -> String {
                     .map(|example| {
                         view! {
                             <div class="book-example">
-                                <h3>
+                                <h3 class="book-example-title">
                                     <a href=component.address(example)>
                                         {example.title}
                                     </a>

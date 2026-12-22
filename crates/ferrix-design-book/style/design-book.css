@@ -34,13 +34,13 @@
   font-weight: 650;
 }
 
-.book-main h3 {
+.book-example-title {
   margin: 0 0 8px;
   font-size: var(--text-sm);
   font-weight: 550;
 }
 
-.book-main h3 a,
+.book-example-title a,
 .book-back a,
 .book-contents a {
   color: var(--color-accent);
