@@ -367,6 +367,45 @@ fn the_start_page_shows_the_product_name_and_loads_an_island() {
     }
 }
 
+/// The start page as the server renders it for the header `Accept-Language`.
+fn start_page_in(server: &Server, accept_language: &str) -> String {
+    reqwest::blocking::Client::new()
+        .get(format!("http://{}/", server.address))
+        .header("accept-language", accept_language)
+        .send()
+        .expect("the server should answer")
+        .text()
+        .expect("a page")
+}
+
+#[test]
+fn the_pseudo_language_exists_only_in_development_builds() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+
+    // An unknown language first, and English before the pseudo-language but with less weight.
+    let page = start_page_in(&server, "de, en;q=0.1, en-XA;q=0.5");
+
+    if cfg!(debug_assertions) {
+        assert!(page.contains("<html lang=\"en-XA\">"), "{page}");
+        assert!(page.contains("<h1>[Ƒéŕŕîẋ···]</h1>"), "{page}");
+    } else {
+        assert!(page.contains("<html lang=\"en\">"), "{page}");
+        assert!(page.contains("<h1>Ferrix</h1>"), "{page}");
+    }
+}
+
+#[test]
+fn an_unknown_language_gets_english() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+
+    let page = start_page_in(&server, "de-DE, de;q=0.9");
+
+    assert!(page.contains("<html lang=\"en\">"), "{page}");
+    assert!(page.contains("<h1>Ferrix</h1>"), "{page}");
+}
+
 /// Holds with and without built assets, because the file never exists.
 #[cfg(debug_assertions)]
 #[test]

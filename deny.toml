@@ -23,7 +23,12 @@ allow = [
     "Unicode-3.0",
     "Zlib",
 ]
-exceptions = [{ crate = "base16", allow = ["CC0-1.0"] }]
+exceptions = [
+    { crate = "base16", allow = ["CC0-1.0"] },
+    # Certificates for downloads by `leptos_i18n_build`, which Ferrix does not use. Only `build.rs`
+    # links it, so it never reaches the binary.
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
 
 [bans]
 wildcards = "deny"

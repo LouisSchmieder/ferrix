@@ -57,6 +57,24 @@ The health endpoint answers with status 200 while the server is running:
 curl -i http://127.0.0.1:3000/-/health
 ```
 
+## Add a text
+
+Every text in the UI comes from `crates/ferrix-web/locales/en.json` through a key. To add one:
+
+1. Add the key and its English text to `en.json`, such as `"merge_button": "Merge"`. Placeholders are written as `{{ name }}`.
+2. Use it in the page with the `Locale` of the request: `td!(locale, merge_button)` in a view, `td_string!(locale, merge_button)` where a string is needed.
+3. An island gets the text as a prop, translated on the server. It never translates by itself.
+
+A key that the code uses but `en.json` lacks does not compile. Another language must have the same keys as `en.json`, or the build fails.
+
+Development builds also contain the pseudo-language `en-XA`, generated from the English texts: `[Ƒéŕŕîẋ···]`. A text that stays plain English in it is hard-coded. To see it, ask for it in the `Accept-Language` header, for example by starting Chromium with `--accept-lang=en-XA` or with:
+
+```sh
+curl -H 'Accept-Language: en-XA' http://127.0.0.1:3000/
+```
+
+Release builds do not contain it.
+
 ## Test
 
 The tests run with [cargo-nextest](https://nexte.st/), in the version pinned in `.github/actions/install-cargo-nextest/action.yml`, and need PostgreSQL 18. The Compose file starts one that is reachable only from your machine:
