@@ -44,9 +44,10 @@ for (const { name, address } of PAGES) {
           found.push({ text: element.getAttribute(attribute) ?? "", inIsland: inIsland(element) });
         }
       }
-      // The labels of buttons that are inputs; other inputs hold what the user typed.
-      const buttons = 'button[value], input[type="button"], input[type="submit"], input[type="reset"]';
-      for (const element of document.body.querySelectorAll<HTMLButtonElement | HTMLInputElement>(buttons)) {
+      // The labels of buttons that are inputs; other inputs hold what the user typed, and the value
+      // of a `<button>` is form data that is never shown.
+      const buttons = 'input[type="button"], input[type="submit"], input[type="reset"]';
+      for (const element of document.body.querySelectorAll<HTMLInputElement>(buttons)) {
         if (element.value.trim()) {
           found.push({ text: element.value, inIsland: inIsland(element) });
         }

@@ -26,8 +26,8 @@ export async function storeAppearance(page: Page, theme: Theme, mode: Mode): Pro
 
 /**
  * Waits until the islands run: the theme and mode switcher in the header is hidden until then.
- * Only the header, because examples and pages can contain controls of their own.
+ * Only the header of the page: examples and pages can contain controls and headers of their own.
  */
 export async function waitForIslands(page: Page): Promise<void> {
-  await expect(page.locator("header").getByRole("combobox").first()).toBeVisible();
+  await expect(page.locator("body > header").getByRole("combobox").first()).toBeVisible();
 }
