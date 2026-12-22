@@ -34,8 +34,10 @@ pub fn Tabs(
         })
         .collect_view();
     view! {
-        <nav aria-label=label>
-            <ul class="flex gap-1 border-b border-border">{tabs}</ul>
+        // Scrolls sideways when the tabs are wider than the screen, instead of the whole page. The
+        // list is as wide as the tabs, so that its line runs under all of them.
+        <nav aria-label=label class="overflow-x-auto">
+            <ul class="flex w-max min-w-full gap-1 border-b border-border">{tabs}</ul>
         </nav>
     }
 }

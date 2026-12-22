@@ -1,12 +1,15 @@
 /* The frame of the design book, after the CSS of the product. It uses the design tokens of the
    product and adds no classes to it, so the product's CSS stays as users get it. */
 
+/* Wraps on narrow screens, as the header of the product does, so that no page scrolls sideways on a
+   phone. */
 .book-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
-  height: 56px;
-  padding: 0 24px;
+  gap: 8px 24px;
+  min-height: 56px;
+  padding: 8px 24px;
   border-bottom: 1px solid var(--color-border);
   background-color: var(--color-panel);
 }

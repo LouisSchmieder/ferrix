@@ -8,9 +8,8 @@ import { waitForIslands } from "../support.ts";
 
 const LONG_CONTENT = `${DESIGN_BOOK}table/long-content/`;
 
-test.describe("in a window narrower than the table", () => {
-  // Wide enough for the header with the theme and mode switcher, which does not fit on a phone yet.
-  test.use({ viewport: { width: 600, height: 740 } });
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 360, height: 740 } });
 
   test("a wide table scrolls by keyboard, and the page does not", async ({ page }) => {
     await page.goto(LONG_CONTENT);
@@ -49,21 +48,5 @@ test.describe("in a window narrower than the table", () => {
       return [element.getBoundingClientRect().height - padding, parseFloat(style.lineHeight)];
     });
     expect(height, "the height of the text in the cell").toBeLessThan(2 * lineHeight);
-  });
-});
-
-test.describe("on a phone", () => {
-  test.use({ viewport: { width: 360, height: 740 } });
-
-  // The header of the design book is wider than a phone, which is not the table's doing, so this
-  // compares the frame of the table with the window instead of the whole page.
-  test("the frame of a wide table fits the window", async ({ page }) => {
-    await page.goto(LONG_CONTENT);
-    const table = page.getByRole("region", { name: "Commits" });
-
-    const right = await table.evaluate((element) => element.getBoundingClientRect().right);
-    expect(right, "the right edge of the frame").toBeLessThanOrEqual(360);
-    const tableIsWider = await table.evaluate((element) => element.scrollWidth > element.clientWidth);
-    expect(tableIsWider, "the table is wider than its frame").toBe(true);
   });
 });

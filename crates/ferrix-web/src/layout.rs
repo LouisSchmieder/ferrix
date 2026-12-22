@@ -48,7 +48,8 @@ pub(crate) fn Page(
                 >
                     {td!(locale, layout.skip_to_content)}
                 </a>
-                <header class="flex h-14 items-center gap-6 border-b border-border bg-panel px-6">
+                // Wraps on narrow screens, so that no page scrolls sideways on a phone.
+                <header class="flex min-h-14 flex-wrap items-center gap-x-6 gap-y-2 border-b border-border bg-panel px-6 py-2">
                     <a href="/" class="text-lg font-semibold text-text">
                         {td!(locale, product_name)}
                     </a>

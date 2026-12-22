@@ -132,7 +132,7 @@ pub fn AppearanceSwitcher(texts: AppearanceSwitcherTexts) -> impl IntoView {
     // Effects do not run on the server.
     Effect::new(move |_| ready.set(true));
     view! {
-        <div class="flex items-center gap-4" hidden=move || !ready.get()>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2" hidden=move || !ready.get()>
             {select::<Theme>(
                 texts.theme,
                 view! {

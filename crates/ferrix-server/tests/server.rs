@@ -386,7 +386,7 @@ fn the_start_page_has_header_breadcrumb_and_the_switcher_of_theme_and_mode() {
     );
     // Hidden until the island runs, because without JavaScript it would do nothing.
     assert!(
-        page.contains("<div hidden class=\"flex items-center gap-4\"><label"),
+        page.contains("<div hidden class=\"flex flex-wrap items-center gap-x-4 gap-y-2\"><label"),
         "{page}"
     );
 }
