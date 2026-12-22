@@ -10,9 +10,9 @@ import { MODES, storeAppearance, THEMES, waitForIslands } from "../support.ts";
 // The rules of WCAG 2.2 up to level AA, as in `accessibility.spec.ts`.
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
 
-/** Opens the example; `accessibility.spec.ts` checks it closed. */
-async function openExample(page: Page): Promise<void> {
-  await page.goto(`${DESIGN_BOOK}confirm-dialog/danger/`);
+/** Opens the page of an example; `accessibility.spec.ts` checks it with the dialog closed. */
+async function openExample(page: Page, example = "danger"): Promise<void> {
+  await page.goto(`${DESIGN_BOOK}confirm-dialog/${example}/`);
   await waitForIslands(page);
 }
 
@@ -86,16 +86,23 @@ test("confirming posts the form", async ({ page }) => {
 });
 
 // Its contents are hidden while it is closed, so `accessibility.spec.ts` cannot check them.
-for (const theme of THEMES) {
-  for (const mode of MODES) {
-    test(`the open dialog passes axe in the theme ${theme}, ${mode}`, async ({ page }) => {
-      await storeAppearance(page, theme, mode);
-      await openExample(page);
-      await page.getByRole("button", { name: "Delete project" }).click();
-      await expect(page.getByRole("dialog")).toBeVisible();
+const VARIANTS = [
+  { example: "danger", trigger: "Delete project" },
+  { example: "standard", trigger: "Close merge request" },
+];
 
-      const results = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
-      expect(results.violations.map((violation) => violation.id), "axe violations").toEqual([]);
-    });
+for (const { example, trigger } of VARIANTS) {
+  for (const theme of THEMES) {
+    for (const mode of MODES) {
+      test(`the open dialog of ${example} passes axe in the theme ${theme}, ${mode}`, async ({ page }) => {
+        await storeAppearance(page, theme, mode);
+        await openExample(page, example);
+        await page.getByRole("button", { name: trigger }).click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+
+        const results = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
+        expect(results.violations.map((violation) => violation.id), "axe violations").toEqual([]);
+      });
+    }
   }
 }

@@ -42,7 +42,12 @@ pub fn ConfirmDialog(
     let (labelled_by, described_by) = (title_id.clone(), message_id.clone());
     let (opens, closes) = (id.clone(), id.clone());
     view! {
-        <Button variant=trigger_variant attr:commandfor=opens attr:command="show-modal">
+        <Button
+            variant=trigger_variant
+            attr:commandfor=opens
+            attr:command="show-modal"
+            attr:aria-haspopup="dialog"
+        >
             {trigger}
         </Button>
         <dialog
@@ -114,6 +119,7 @@ mod tests {
             "{trigger}"
         );
         assert!(trigger.contains(r#"command="show-modal""#), "{trigger}");
+        assert!(trigger.contains(r#"aria-haspopup="dialog""#), "{trigger}");
         assert!(html.contains(r#"<dialog id="delete-project""#), "{html}");
     }
 
