@@ -5,7 +5,8 @@ use super::icon::{Icon, IconName};
 /// A button that opens a list of [`MenuLink`]s. The popover of the browser opens and closes it,
 /// also with Enter, Space and Escape, closes it on a click outside and returns the focus to the
 /// button; Tab moves through the entries. It needs no WASM, and screen readers announce the
-/// button as expanded or collapsed.
+/// button as expanded or collapsed. Like any disclosure, it stays open when Tab leaves its last
+/// entry, until Escape, a click outside or the button closes it.
 #[component]
 pub fn DropdownMenu(
     /// Unique on the page: the button finds the menu by it.
@@ -40,8 +41,7 @@ pub fn DropdownMenu(
             {label}
             <Icon name=IconName::ChevronDown/>
         </button>
-        // Below the button, anchored to it by the popover; where anchor positioning is missing, the
-        // menu stays where it is in the page, after the button.
+        // Below the button, which the popover makes its anchor; above it where there is no room below.
         <div
             id=id
             popover

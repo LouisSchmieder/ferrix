@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
 import { DESIGN_BOOK } from "../addresses.ts";
-import { waitForIslands } from "../support.ts";
+import { MODES, storeAppearance, THEMES, waitForIslands } from "../support.ts";
 
 // The rules of WCAG 2.2 up to level AA, as in `accessibility.spec.ts`.
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
@@ -27,12 +27,14 @@ async function expanded(page: Page, name: string): Promise<unknown> {
   return nodes[0]?.properties?.find((property) => property.name === "expanded")?.value.value;
 }
 
-test.beforeEach(async ({ page }) => {
+/** Opens the example; `accessibility.spec.ts` checks it closed. */
+async function openExample(page: Page): Promise<void> {
   await page.goto(`${DESIGN_BOOK}dropdown-menu/links/`);
   await waitForIslands(page);
-});
+}
 
 test("the menu opens, moves, and closes with Escape back to its button", async ({ page }) => {
+  await openExample(page);
   const button = page.getByRole("button", { name: "Project", exact: true });
   const menu = page.getByRole("list").filter({ has: page.getByRole("link", { name: "Settings" }) });
   await button.focus();
@@ -55,6 +57,7 @@ test("the menu opens, moves, and closes with Escape back to its button", async (
 });
 
 test("an entry is chosen with Enter", async ({ page }) => {
+  await openExample(page);
   await page.getByRole("button", { name: "Project", exact: true }).focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("Tab");
@@ -66,10 +69,34 @@ test("an entry is chosen with Enter", async ({ page }) => {
   await expect(page).toHaveURL(/#webhooks$/);
 });
 
-test("the open menu passes axe", async ({ page }) => {
-  await page.getByRole("button", { name: "Project", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+test("the menu opens below its button, aligned with it", async ({ page }) => {
+  await openExample(page);
+  const button = page.getByRole("button", { name: "Project", exact: true });
+  await button.click();
+  const list = page.getByRole("list").filter({ has: page.getByRole("link", { name: "Settings" }) });
+  await expect(list).toBeVisible();
 
-  const results = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
-  expect(results.violations.map((violation) => violation.id), "axe violations").toEqual([]);
+  const buttonBox = await button.boundingBox();
+  const listBox = await list.boundingBox();
+  expect(buttonBox).not.toBeNull();
+  expect(listBox).not.toBeNull();
+  if (buttonBox === null || listBox === null) return;
+  expect(listBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height);
+  expect(listBox.y).toBeLessThan(buttonBox.y + buttonBox.height + 16);
+  expect(Math.abs(listBox.x - buttonBox.x)).toBeLessThan(16);
 });
+
+// Its contents are hidden while it is closed, so `accessibility.spec.ts` cannot check them.
+for (const theme of THEMES) {
+  for (const mode of MODES) {
+    test(`the open menu passes axe in the theme ${theme}, ${mode}`, async ({ page }) => {
+      await storeAppearance(page, theme, mode);
+      await openExample(page);
+      await page.getByRole("button", { name: "Project", exact: true }).click();
+      await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+
+      const results = await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze();
+      expect(results.violations.map((violation) => violation.id), "axe violations").toEqual([]);
+    });
+  }
+}

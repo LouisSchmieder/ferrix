@@ -49,7 +49,7 @@ pub fn ConfirmDialog(
             id=id
             aria-labelledby=labelled_by
             aria-describedby=described_by
-            class="m-auto w-[440px] max-w-[calc(100%-32px)] rounded-lg border border-border bg-panel p-6 text-text shadow-sm backdrop:bg-page/80"
+            class="m-auto w-110 max-w-[calc(100%-(--spacing(8)))] rounded-lg border border-border bg-panel p-6 text-text shadow-sm backdrop:bg-page/80"
         >
             <form method="post" action=action>
                 <h2 id=title_id class="m-0 text-lg font-semibold">
