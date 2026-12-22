@@ -184,13 +184,14 @@ npm run typecheck
 npm test
 ```
 
-`npm test` runs every test in all three browsers. To run them in one, name it, and install only that one:
+`npm test` runs every test in all three browsers. To run them in one, install and name only that one:
 
 ```sh
+npx playwright install --only-shell chromium
 npm test -- --project chromium
 ```
 
-The projects are `chromium`, `firefox` and `webkit`. On Linux, WebKit and Firefox need system libraries that `npx playwright install-deps` installs on Debian and Ubuntu; on other distributions, run the browsers in the [Playwright container](https://playwright.dev/docs/docker) and connect the tests to it with `PW_TEST_CONNECT_WS_ENDPOINT`:
+The browsers are `chromium`, `firefox` and `webkit`, in both commands. On Linux, the browsers, WebKit and Firefox in particular, need system libraries that `npx playwright install-deps` installs on Debian and Ubuntu; on other distributions, run the browsers in the [Playwright container](https://playwright.dev/docs/docker) and connect the tests to it with `PW_TEST_CONNECT_WS_ENDPOINT`:
 
 ```sh
 docker run --detach --rm --name playwright --init --network host --ipc host \
@@ -200,11 +201,11 @@ PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3199/ npm test
 docker stop playwright
 ```
 
-Both versions are that of `@playwright/test` in `package.json`. Podman limits the number of processes in a container, which crashes the browsers; add `--pids-limit -1` there.
+Both version numbers must match `@playwright/test` in `package.json`. Podman limits the number of processes in a container, which crashes the browsers; add `--pids-limit -1` there.
 
 `scripts/check` does not cover `tests/browser`, so that Node stays optional; only CI runs the type check and the tests.
 
-The tests start the server on port 3100 and serve the design book on port 3101 below `/ferrix/`, as GitHub Pages does. Outside CI they use a server that already listens there, so stop it after a new build. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results`; `npx playwright show-trace <file>` opens one.
+The tests start the server on port 3100 and serve the design book on port 3101 below `/ferrix/`, as GitHub Pages does. Outside CI they use a server that already listens there, so stop it after a new build. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results-<browser>`; `npx playwright show-trace <file>` opens one.
 
 ### Database queries
 

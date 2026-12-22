@@ -11,9 +11,9 @@ import { MODES, storeAppearance, THEMES, waitForIslands } from "../support.ts";
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
 
 /**
- * Whether screen readers hear the button as expanded. The browser derives it from the popover, without
- * an attribute in the page, so it is read from its accessibility tree. Only Chromium lets Playwright
- * read that tree, so the other browsers do not check it.
+ * Whether screen readers hear the button as expanded. Chromium derives it from the popover, without an
+ * attribute in the page, so it is read from its accessibility tree. Only Chromium lets Playwright read
+ * that tree, so the other browsers do not check it.
  */
 async function expanded(page: Page, name: string): Promise<unknown> {
   const session = await page.context().newCDPSession(page);
