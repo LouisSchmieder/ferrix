@@ -4,7 +4,7 @@ Ferrix is a lightweight, self-hosted Git platform where every pipeline result is
 
 ## Status
 
-Ferrix is in early development and not usable yet. The server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
+Ferrix is in early development and not usable yet. The server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; a design book shows the first components; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Build
 
@@ -56,6 +56,24 @@ The health endpoint answers with status 200 while the server is running:
 ```sh
 curl -i http://127.0.0.1:3000/-/health
 ```
+
+## Design book
+
+The design book shows every component with its variants and states, with the same CSS and WASM as the product. This builds it into `target/design-book`, with cargo-leptos from above:
+
+```sh
+scripts/build-design-book
+```
+
+Browsers do not load WASM from `file://` addresses, so serve the directory with any static web server, also below a path:
+
+```sh
+python3 -m http.server --directory target/design-book 8000
+```
+
+It is then at <http://127.0.0.1:8000/>. Each example also has a page of its own at a fixed address, such as `button/primary/`. Every pull request offers the design book as the artifact `design-book`.
+
+Reusable components live in `crates/ferrix-web/src/components`, their examples in `crates/ferrix-design-book/src/examples.rs`. A test fails if a component has no example. Pages and one-off parts do not belong in `components` and need none.
 
 ## Add a text
 

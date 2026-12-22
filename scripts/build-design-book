@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Builds the design book into `target/design-book`: first the CSS, JavaScript and WASM of the product
+# with cargo-leptos, as small as in a release, then the pages. Serve the directory with any static web
+# server, also below a path; browsers do not load WASM from `file://` addresses.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+cargo leptos build --release --frontend-only
+# Not `--release`: release builds of `ferrix-web` embed compressed assets, which the design book
+# does not use.
+cargo run --package ferrix-design-book

@@ -57,6 +57,7 @@ jobs:
               cargo clean --workspace --target wasm32-unknown-unknown
           # The assets in `target/site` must not reach the next build, which would measure and embed them.
           - name: release
+            cargo-leptos: true
             build: |
               cargo leptos build --release --precompress
               cargo test --release --package ferrix-server --no-run
@@ -65,6 +66,14 @@ jobs:
               cargo clean --workspace --target-dir target/front --profile wasm-release
               cargo clean --workspace --target-dir target/front --profile wasm-release --target wasm32-unknown-unknown
               rm -r target/site
+          - name: design-book
+            cargo-leptos: true
+            build: scripts/build-design-book
+            clean: |
+              cargo clean --workspace
+              cargo clean --workspace --target-dir target/front --profile wasm-release
+              cargo clean --workspace --target-dir target/front --profile wasm-release --target wasm32-unknown-unknown
+              rm -r target/site target/design-book
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +84,7 @@ jobs:
         with:
           name: ${{ matrix.name }}
           lookup-only: "true"
-      - if: steps.stored.outputs.hit != 'true' && matrix.name == 'release'
+      - if: steps.stored.outputs.hit != 'true' && matrix.cargo-leptos
         uses: ./.github/actions/install-cargo-leptos
       # Always starts from nothing, so that a cache does not collect old dependencies.
       - if: steps.stored.outputs.hit != 'true'

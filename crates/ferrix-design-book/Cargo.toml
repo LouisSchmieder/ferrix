@@ -1,0 +1,22 @@
+[package]
+name = "ferrix-design-book"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Exports the design book as static files; not part of the binary ferrix"
+
+[dependencies]
+ferrix-web = { path = "../ferrix-web", features = ["ssr"] }
+# Renders islands as the server of the product does, like `leptos_axum`.
+hydration_context = "0.3.2"
+leptos = { version = "0.8.23", features = ["islands", "ssr"] }
+thiserror = "2.0.21"
+
+[dev-dependencies]
+# Finds the components in the source of `ferrix-web`.
+syn = { version = "2.0.119", features = ["full"] }
+
+[lints]
+workspace = true

@@ -73,7 +73,7 @@ impl Setting for Mode {
 /// The script for the `<head>`. It sets the attribute of each setting whose stored value is valid
 /// and not the default, and leaves it out if `localStorage` is refused.
 #[cfg(feature = "ssr")]
-pub(crate) fn apply_script() -> String {
+pub fn apply_script() -> String {
     format!(
         "(function(){{var root=document.documentElement;{}{}}})();",
         apply_statement::<Theme>(),
@@ -98,7 +98,7 @@ fn apply_statement<S: Setting>() -> String {
 
 /// The texts of [`AppearanceSwitcher`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct AppearanceSwitcherTexts {
+pub struct AppearanceSwitcherTexts {
     theme: String,
     theme_standard: String,
     theme_high_contrast: String,
@@ -110,7 +110,7 @@ pub(crate) struct AppearanceSwitcherTexts {
 
 #[cfg(feature = "ssr")]
 impl AppearanceSwitcherTexts {
-    pub(crate) fn new(locale: crate::translations::Locale) -> Self {
+    pub fn new(locale: crate::translations::Locale) -> Self {
         use crate::translations::i18n::td_string;
         Self {
             theme: td_string!(locale, appearance.theme).to_string(),
@@ -126,7 +126,7 @@ impl AppearanceSwitcherTexts {
 
 /// Switches theme and mode independently, and keeps the choice in `localStorage`.
 #[island]
-pub(crate) fn AppearanceSwitcher(texts: AppearanceSwitcherTexts) -> impl IntoView {
+pub fn AppearanceSwitcher(texts: AppearanceSwitcherTexts) -> impl IntoView {
     // Hidden until it runs in the browser, because without JavaScript it would do nothing.
     let ready = RwSignal::new(false);
     // Effects do not run on the server.
