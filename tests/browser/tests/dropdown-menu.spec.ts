@@ -11,8 +11,9 @@ import { MODES, storeAppearance, THEMES, waitForIslands } from "../support.ts";
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
 
 /**
- * Whether screen readers hear the button as expanded. Chromium derives it from the popover, without
- * an attribute in the page, so it is read from its accessibility tree.
+ * Whether screen readers hear the button as expanded. The browser derives it from the popover, without
+ * an attribute in the page, so it is read from its accessibility tree. Only Chromium lets Playwright
+ * read that tree, so the other browsers do not check it.
  */
 async function expanded(page: Page, name: string): Promise<unknown> {
   const session = await page.context().newCDPSession(page);
@@ -33,17 +34,18 @@ async function openExample(page: Page): Promise<void> {
   await waitForIslands(page);
 }
 
-test("the menu opens, moves, and closes with Escape back to its button", async ({ page }) => {
+test("the menu opens, moves, and closes with Escape back to its button", async ({ page, browserName }) => {
   await openExample(page);
   const button = page.getByRole("button", { name: "Project", exact: true });
   const menu = page.getByRole("list").filter({ has: page.getByRole("link", { name: "Settings" }) });
+  const chromium = browserName === "chromium";
   await button.focus();
-  expect(await expanded(page, "Project")).toBe(false);
+  if (chromium) expect(await expanded(page, "Project")).toBe(false);
   await expect(menu).toBeHidden();
 
   await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
-  expect(await expanded(page, "Project")).toBe(true);
+  if (chromium) expect(await expanded(page, "Project")).toBe(true);
 
   // The entries follow the button, in their order.
   await page.keyboard.press("Tab");
