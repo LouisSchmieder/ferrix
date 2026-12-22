@@ -32,6 +32,7 @@ All of this is one process, built as the single binary `ferrix`. The [design boo
 | HTTP | axum on Tokio | |
 | UI | Leptos, server-rendered with islands; Tailwind and a small component set of our own | [ADR-0003](adr/0003-leptos-islands.md) |
 | Design book | A static website of our own, rendered with Leptos | [ADR-0013](adr/0013-own-design-book.md) |
+| Translations | `leptos_i18n`, on the server only; islands get translated texts as props | [ADR-0014](adr/0014-translate-on-the-server.md) |
 | Syntax highlighting | `arborium` (Tree-sitter), on the server only, with a fixed list of languages | [Comparison](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7854459799) |
 | Database | PostgreSQL only, through sqlx | [ADR-0002](adr/0002-postgresql-with-sqlx.md) |
 | Jobs and events | Our own queue on PostgreSQL | [ADR-0012](adr/0012-own-job-queue-and-events.md) |
@@ -212,8 +213,14 @@ English is the only language in v1, but adding one must not require code changes
 - Every text in the UI comes from a translation file through a key, including plurals and placeholders. Sentences are never assembled from parts.
 - Dates, numbers and relative times are formatted for the active locale.
 - Domain crates and the API return stable error codes; `ferrix-web` turns them into text.
-- Islands receive only the texts they need, so translations do not inflate the WASM.
+- Islands receive only the texts they need, so translations do not inflate the WASM. They get them as props and contain no translation library ([ADR-0014](adr/0014-translate-on-the-server.md)): one texts struct per island, such as `PipelineTexts`, built in one place on the server.
 - User content, logs, the command line and API field names are not translated.
+
+The translation files are in `crates/ferrix-web/locales`, one per language, and `en.json` defines the keys. `build.rs` turns them into the module `i18n` for the server:
+
+- Each file is a language, without a list in the code. A key that the code uses but `en.json` lacks does not compile, and the build fails if another file lacks a key of `en.json` or has one more.
+- Builds with the profile `dev` or `test` add the pseudo-language `en-XA`, generated from `en.json`: it accents every letter, brackets each text and makes it about 40 % longer, so hard-coded, assembled and cut-off texts stand out. Release builds never contain it. It is selected with the header `Accept-Language: en-XA`.
+- Pages pick the language from `Accept-Language` and fall back to English.
 
 ## Untrusted input
 
@@ -269,5 +276,4 @@ In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#iss
 
 | Question | Settled in |
 |---|---|
-| Which translation library works with islands? | E0.4 |
 | How are comments carried over when the commented line changes? | E2.2 |

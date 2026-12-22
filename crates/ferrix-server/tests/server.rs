@@ -367,6 +367,28 @@ fn the_start_page_shows_the_product_name_and_loads_an_island() {
     }
 }
 
+#[test]
+fn the_pseudo_language_exists_only_in_development_builds() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+
+    let page = reqwest::blocking::Client::new()
+        .get(format!("http://{}/", server.address))
+        .header("accept-language", "en-XA, en;q=0.5")
+        .send()
+        .expect("the server should answer")
+        .text()
+        .expect("a page");
+
+    if cfg!(debug_assertions) {
+        assert!(page.contains("<html lang=\"en-XA\">"), "{page}");
+        assert!(page.contains("<h1>[Ƒéŕŕîẋ···]</h1>"), "{page}");
+    } else {
+        assert!(page.contains("<html lang=\"en\">"), "{page}");
+        assert!(page.contains("<h1>Ferrix</h1>"), "{page}");
+    }
+}
+
 /// Holds with and without built assets, because the file never exists.
 #[cfg(debug_assertions)]
 #[test]

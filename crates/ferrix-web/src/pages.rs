@@ -13,18 +13,20 @@ fn LoadedMarker() -> impl IntoView {
 #[component]
 pub(crate) fn StartPage() -> impl IntoView {
     use crate::assets;
+    use crate::translations::{i18n::*, request_locale};
 
+    let locale = request_locale();
     let options = LeptosOptions::builder()
         .output_name(assets::OUTPUT_NAME)
         .site_pkg_dir(assets::URL_DIRECTORY)
         .build();
     view! {
         <!DOCTYPE html>
-        <html lang="en">
+        <html lang=locale.as_str()>
             <head>
                 <meta charset="utf-8"/>
                 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-                <title>"Ferrix"</title>
+                <title>{td_string!(locale, product_name).to_string()}</title>
                 <link
                     rel="stylesheet"
                     href=format!("/{}/{}.css", assets::URL_DIRECTORY, assets::OUTPUT_NAME)
@@ -32,7 +34,7 @@ pub(crate) fn StartPage() -> impl IntoView {
                 <HydrationScripts options islands=true/>
             </head>
             <body>
-                <h1>"Ferrix"</h1>
+                <h1>{td!(locale, product_name)}</h1>
                 <LoadedMarker/>
             </body>
         </html>

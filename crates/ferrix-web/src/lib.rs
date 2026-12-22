@@ -6,6 +6,8 @@ mod pages;
 mod assets;
 #[cfg(feature = "ssr")]
 mod server;
+#[cfg(feature = "ssr")]
+mod translations;
 
 #[cfg(feature = "ssr")]
 pub use server::router;
