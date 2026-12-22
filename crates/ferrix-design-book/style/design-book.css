@@ -71,8 +71,9 @@
   background-color: var(--color-panel);
 }
 
-/* A form in an example shows its fields one below the other. */
-.book-canvas form {
+/* A form that is an example itself shows its fields one below the other; forms inside components,
+   such as that of a dialog, stay as in the product. */
+.book-canvas > form {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
