@@ -124,3 +124,22 @@ _Avoid_: Storybook (that is a tool Ferrix does not use), style guide
 **Example**:
 One component in one variant or state, as shown in the design book.
 _Avoid_: Story
+
+## Translations
+
+**Language**:
+A language of the user interface, with one translation file. English defines the keys and is the only language in release builds.
+_Avoid_: Locale, except for the type `Locale` that `leptos_i18n` generates
+
+**Translation file**:
+The texts of one language under their translation keys, such as `en.json`.
+
+**Translation key**:
+The name under which every language holds the same text, such as `product_name`.
+
+**Pseudo-language**:
+A language generated from the English texts that accents every letter, brackets each text and makes it longer, so that hard-coded and cut-off texts stand out. Only development and test builds contain it.
+_Avoid_: Fake language, test locale
+
+**Island texts**:
+The translated texts that an island gets from the server as a single prop: one struct per island, named after it, such as `PipelineTexts`.

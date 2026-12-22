@@ -29,7 +29,7 @@ Production code has no panic paths. Return an error instead, also for cases that
 
 - The workspace lints in `Cargo.toml` make Clippy reject `unwrap`, `expect`, `panic!`, `todo!`, `unreachable!`, and indexing or slicing that can fail. Every crate inherits them with `[lints] workspace = true`.
 - Clippy does not see every panic. Also avoid `assert!`, division by a value that may be zero, and library functions that document a "Panics" section.
-- Never silence a Clippy lint with `allow` or `expect` in production code; `scripts/check-silenced-lints` rejects it anywhere under `crates/*/src`. Tests may panic; helpers in `tests/` need an `#![allow]` at the top of the file.
+- Never silence a Clippy lint with `allow` or `expect` in production code; `scripts/check-silenced-lints` rejects it anywhere under `crates/*/src`. The one exception is the module that `leptos_i18n_build` generates, with the lints listed in [ADR-0014](docs/adr/0014-translate-on-the-server.md); extending that list needs a new ADR. Tests may panic; helpers in `tests/` need an `#![allow]` at the top of the file.
 
 ## UI texts
 
