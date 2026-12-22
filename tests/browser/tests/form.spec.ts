@@ -40,6 +40,14 @@ for (const { address, label, description } of WITH_ERRORS) {
   });
 }
 
+test("a text area shows its value as the server sent it, escaped and without a newline more", async ({ page }) => {
+  await page.goto(DESIGN_BOOK + "text-area/filled/");
+
+  const field = page.locator(".book-canvas").getByLabel("Description");
+  await expect(field).toHaveValue("Shows </textarea> in comments as text.\nDeployed on every merge.");
+  await expect(page.locator(".book-canvas script")).toHaveCount(0);
+});
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 

@@ -227,7 +227,6 @@ fn text_field() -> Component {
                             label="Password"
                             kind=TextFieldKind::Password
                             autocomplete="current-password"
-                            value="correct horse battery staple"
                         />
                     }
                     .into_any()
@@ -323,7 +322,7 @@ fn text_area() -> Component {
                             id="text-area-filled"
                             name="description"
                             label="Description"
-                            value="The backend of the shop.\nDeployed on every merge."
+                            value="Shows </textarea> in comments as text.\nDeployed on every merge."
                             help="Shown on the page of the project."
                         />
                     }

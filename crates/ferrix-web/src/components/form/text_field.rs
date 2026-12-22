@@ -33,10 +33,11 @@ pub fn TextField(
     name: String,
     #[prop(into)] label: String,
     #[prop(optional)] kind: TextFieldKind,
-    /// What the field shows when the page loads, such as the value of a rejected submission.
+    /// What the field shows when the page loads, such as the value of a rejected submission. Never
+    /// set it for a password, which would put the password into the page.
     #[prop(optional, into)]
     value: Option<String>,
-    /// What to enter and why, shown below the label.
+    /// What to enter and why, shown below the field.
     #[prop(optional, into)]
     help: Option<String>,
     /// What is wrong with the value and how to correct it.
@@ -71,6 +72,7 @@ pub fn TextField(
         </div>
     }
 }
+
 #[cfg(all(test, feature = "ssr"))]
 mod tests {
     use super::*;
@@ -115,11 +117,33 @@ mod tests {
         let html = html(|| {
             view! {
                 <TextField
+                    id="invite-email"
+                    name="email"
+                    label="Email"
+                    kind=TextFieldKind::Email
+                    value="ada@example.com"
+                    autocomplete="email"
+                />
+            }
+        });
+
+        assert!(
+            html.contains(
+                r#"<input id="invite-email" type="email" name="email" value="ada@example.com" autocomplete="email""#
+            ),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn a_password_field_hides_the_text() {
+        let html = html(|| {
+            view! {
+                <TextField
                     id="sign-in-password"
                     name="password"
                     label="Password"
                     kind=TextFieldKind::Password
-                    value="hunter2"
                     autocomplete="current-password"
                 />
             }
@@ -127,7 +151,7 @@ mod tests {
 
         assert!(
             html.contains(
-                r#"<input id="sign-in-password" type="password" name="password" value="hunter2" autocomplete="current-password""#
+                r#"<input id="sign-in-password" type="password" name="password" autocomplete="current-password""#
             ),
             "{html}"
         );

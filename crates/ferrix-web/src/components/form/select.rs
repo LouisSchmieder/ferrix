@@ -35,7 +35,7 @@ pub fn Select(
     /// The value of the selected option, such as that of a rejected submission.
     #[prop(optional, into)]
     value: Option<String>,
-    /// What to choose and why, shown below the label.
+    /// What to choose and why, shown below the field.
     #[prop(optional, into)]
     help: Option<String>,
     /// What is wrong with the choice and how to correct it.

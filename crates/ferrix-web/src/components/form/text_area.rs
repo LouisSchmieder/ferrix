@@ -15,7 +15,7 @@ pub fn TextArea(
     /// What the field shows when the page loads, such as the value of a rejected submission.
     #[prop(optional, into)]
     value: Option<String>,
-    /// What to enter and why, shown below the label.
+    /// What to enter and why, shown below the field.
     #[prop(optional, into)]
     help: Option<String>,
     /// What is wrong with the value and how to correct it.
@@ -49,7 +49,8 @@ pub fn TextArea(
 
 /// The value as the content of the `<textarea>`. Leptos does not escape the children of a
 /// `<textarea>` in the HTML of the server, so a value with `</textarea>` would end the element and
-/// could add a script. The browser drops a newline right after `<textarea>`, so the content starts
+/// could add a script. Fixed in tachys 0.3 (leptos-rs/leptos#4821); remove this escaping on
+/// upgrade, or values are escaped twice. The browser drops a newline right after `<textarea>`, so the content starts
 /// with one, and a value that starts with a newline keeps it. In the browser the value becomes a
 /// text node, which needs no escaping.
 #[cfg(feature = "ssr")]

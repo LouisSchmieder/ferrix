@@ -18,7 +18,7 @@ pub fn Checkbox(
     /// Whether the box is checked when the page loads.
     #[prop(optional)]
     checked: bool,
-    /// What the choice means, shown below the label.
+    /// What the choice means, shown below the field.
     #[prop(optional, into)]
     help: Option<String>,
     /// What is wrong with the choice and how to correct it.

@@ -81,3 +81,23 @@ const CONTROL: &str = "w-full rounded-md border bg-panel px-3 text-text disabled
 const LABEL: &str = "font-medium";
 /// The classes around a label, its field and their texts.
 const FIELD: &str = "flex w-full max-w-sm flex-col gap-1";
+
+#[cfg(all(test, feature = "ssr"))]
+mod tests {
+    use super::*;
+    use crate::components::tests::html;
+
+    #[test]
+    fn an_error_shows_in_the_border_and_with_an_icon() {
+        let icon = html(|| view! { <Icon name=IconName::Cross/> });
+        let with_error = html(|| {
+            view! { <TextField id="name" name="name" label="Name" error="Enter a name."/> }
+        });
+        let without = html(|| view! { <TextField id="name" name="name" label="Name"/> });
+
+        assert!(with_error.contains("border-failure-fg"), "{with_error}");
+        assert!(with_error.contains(&icon), "{with_error}");
+        assert!(!without.contains("border-failure-fg"), "{without}");
+        assert!(!without.contains("<svg"), "{without}");
+    }
+}
