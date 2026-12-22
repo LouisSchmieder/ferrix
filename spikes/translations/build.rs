@@ -13,7 +13,8 @@ use leptos_i18n_parser::parse_locales::error::Warning;
 use serde_json::Value;
 
 const DEFAULT: &str = "en";
-const LOCALES: &[&str] = &["de"];
+/// The locales besides the default one.
+const OTHER_LOCALES: &[&str] = &["de"];
 const PSEUDO: &str = "en-XA";
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -35,7 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let config = || -> Result<Config, Box<dyn Error>> {
         let mut config = Config::new(DEFAULT)?;
-        for locale in LOCALES {
+        for locale in OTHER_LOCALES {
             config = config.add_locale(locale)?;
         }
         if pseudo {

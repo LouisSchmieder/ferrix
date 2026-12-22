@@ -68,7 +68,8 @@ hydrate = ["leptos/hydrate", "leptos_i18n?/hydrate", "leptos_i18n_build/hydrate"
 library = ["dep:leptos_i18n", "leptos_i18n/islands", "leptos_i18n_build/islands"]
 # Baseline: the island has fixed English texts and no translation at all.
 plain = []
-# The island leaves out its date, to show what date formatting costs in the WASM.
+# The island leaves out its date. The WASM keeps the date formatting nonetheless, because a text of
+# the page uses it; `measure/without-dates` removes every date.
 no-island-date = []
 # The ICU data of all locales, which `leptos_i18n` enables by default.
 compiled-data = ["leptos_i18n?/icu_compiled_data"]

@@ -6,6 +6,8 @@
 //! - Without, the server passes it translated texts as props; a click asks the server for the
 //!   new plural, because the WASM has no plural rules.
 //! - With `plain`, the island has fixed English texts: the baseline without any translation.
+//!
+//! These three cases split `body`, `Pipeline` and the server function by `cfg`.
 
 use leptos::prelude::*;
 
@@ -82,7 +84,7 @@ fn body(locale: crate::i18n::Locale) -> impl IntoView {
                 locale=locale.as_str().to_owned()
                 failed=1
                 heading=td_string!(locale, island_heading).to_string()
-                failed_text=td_string!(locale, failed_jobs, count = 1).to_string()
+                failed_text=td_string!(locale, failed_statuses, count = 1).to_string()
                 finished=td_string!(locale, finished_on, date = finished).to_string()
                 duration=td_string!(locale, duration, seconds = 1834).to_string()
                 button=td_string!(locale, fail_one_more).to_string()
@@ -119,7 +121,7 @@ fn Pipeline(failed: u32, year: i32, month: u8, day: u8, seconds: u32) -> impl In
     view! {
         <section data-island="pipeline">
             <h2>{t!(i18n, island_heading)}</h2>
-            <p id="failed">{t!(i18n, failed_jobs, count = move || failed.get())}</p>
+            <p id="failed">{t!(i18n, failed_statuses, count = move || failed.get())}</p>
             {(!cfg!(feature = "no-island-date"))
                 .then(|| view! { <p id="finished">{t!(i18n, finished_on, date = finished)}</p> })}
             <p id="duration">{t!(i18n, duration, seconds = move || seconds)}</p>
@@ -135,8 +137,8 @@ fn Pipeline(failed: u32, year: i32, month: u8, day: u8, seconds: u32) -> impl In
 fn Pipeline(failed: u32) -> impl IntoView {
     let failed = RwSignal::new(failed);
     let text = move || match failed.get() {
-        1 => "1 job failed".to_owned(),
-        count => format!("{count} jobs failed"),
+        1 => "1 commit status failed".to_owned(),
+        count => format!("{count} commit statuses failed"),
     };
     view! {
         <section data-island="pipeline">
@@ -144,7 +146,7 @@ fn Pipeline(failed: u32) -> impl IntoView {
             <p id="failed">{text}</p>
             <p id="finished">"Finished on December 22, 2026"</p>
             <p id="duration">"Took 1,834 seconds"</p>
-            <button on:click=move |_| failed.update(|count| *count += 1)>"Fail one more job"</button>
+            <button on:click=move |_| failed.update(|count| *count += 1)>"Fail one more commit status"</button>
         </section>
     }
 }
@@ -166,7 +168,7 @@ fn Pipeline(
         count.update(|count| *count += 1);
         let (locale, count) = (locale.clone(), count.get_untracked());
         leptos::task::spawn_local(async move {
-            if let Ok(new_text) = failed_jobs_text(locale, count).await {
+            if let Ok(new_text) = failed_statuses_text(locale, count).await {
                 text.set(new_text);
             }
         });
@@ -184,10 +186,10 @@ fn Pipeline(
 
 #[cfg(not(any(feature = "library", feature = "plain")))]
 #[server]
-async fn failed_jobs_text(locale: String, count: u32) -> Result<String, ServerFnError> {
+async fn failed_statuses_text(locale: String, count: u32) -> Result<String, ServerFnError> {
     use crate::i18n::*;
     use std::str::FromStr;
 
     let locale = Locale::from_str(&locale).unwrap_or_default();
-    Ok(td_string!(locale, failed_jobs, count = count).to_string())
+    Ok(td_string!(locale, failed_statuses, count = count).to_string())
 }

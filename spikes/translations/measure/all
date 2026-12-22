@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Builds every variant and writes every file in results/. Needs cargo-leptos 0.3.11, `jq`, `curl`,
+# Node.js with `npm ci` run in measure/, and the network for `datagen`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+results=results
+mkdir -p "$results"
+servers=()
+trap 'for pid in "${servers[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
+
+# Starts a server binary on a port, from the folder that holds its `site/`.
+start() {
+  local folder=$1 binary=$2 port=$3
+  (cd "$folder" && ADDRESS="127.0.0.1:$port" exec "$binary" >/dev/null 2>&1) &
+  servers+=($!)
+  until curl --silent --output /dev/null "http://127.0.0.1:$port/"; do sleep 0.2; done
+}
+
+# Prints the texts of the page that a locale gets, without hydration markers.
+texts() {
+  curl --silent --header "Accept-Language: $2" "http://127.0.0.1:$1/" | sed 's/></>\n</g' |
+    grep -E 'id="|<title|<html|<h2|<button' | sed 's/<!--[^>]*-->//g; s/<!>//g'
+}
+
+variants=(plain props library library-without-date datagen datagen-without-date)
+for variant in "${variants[@]}"; do
+  ./build-variant "$variant" | tail -1
+done
+
+printf 'variant\twasm_raw\twasm_brotli\tjs_raw\tjs_brotli\ttotal_brotli\n' >"$results/sizes.tsv"
+for variant in "${variants[@]}"; do
+  pkg=variants/$variant/site/pkg/translations
+  wasm_raw=$(stat -c %s "$pkg.wasm") wasm_br=$(stat -c %s "$pkg.wasm.br")
+  js_raw=$(stat -c %s "$pkg.js") js_br=$(stat -c %s "$pkg.js.br")
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$variant" "$wasm_raw" "$wasm_br" "$js_raw" "$js_br" \
+    $((wasm_br + js_br)) >>"$results/sizes.tsv"
+done
+
+# Which texts reach the WASM: `grep -c` counts the lines of the binary that contain them.
+{
+  printf 'text\tused by'
+  printf '\t%s' plain props library datagen
+  echo
+  for pair in 'PAGE-ONLY-7f3a:page' 'Signed in as:page' 'Angemeldet als:page' \
+    'open merge request:page' 'Opened on:page' 'Fail one more commit status:island' \
+    'Noch einen Commit-Status:island' 'commit status failed:island' \
+    'fehlgeschlagene Commit-Status:island' 'Finished on:island'; do
+    printf '%s\t%s' "${pair%%:*}" "${pair##*:}"
+    for variant in plain props library datagen; do
+      printf '\t%s' "$(grep -c -a -F "${pair%%:*}" "variants/$variant/site/pkg/translations.wasm" || true)"
+    done
+    echo
+  done
+} >"$results/texts-in-wasm.tsv"
+
+port=3200
+for variant in library props datagen; do
+  port=$((port + 1))
+  start "variants/$variant" ./translations "$port"
+  node measure/browser.mjs "http://127.0.0.1:$port/" en de >"$results/browser-$variant.json"
+done
+library_port=3201
+
+# A debug build has the pseudo-language.
+cargo leptos build --lib-features hydrate,library,compiled-data --bin-features ssr,library >/dev/null 2>&1
+start . target/debug/translations 3210
+node measure/browser.mjs http://127.0.0.1:3210/ en-XA >"$results/browser-debug-en-XA.json"
+{
+  echo '$ curl -H "Accept-Language: en-XA"   # debug build'
+  texts 3210 en-XA
+  echo
+  echo '$ curl -H "Accept-Language: en-XA"   # release build, variant library'
+  texts "$library_port" en-XA
+  echo
+  echo 'Lines with a pseudo-text ("Šîĝñéð") or the tag "en-XA", per binary:'
+  for file in target/debug/translations variants/*/translations variants/*/site/pkg/translations.wasm; do
+    echo "$file: $(grep -c -a -F 'Šîĝñéð' "$file" || true) pseudo-texts, $(grep -c -a -F 'en-XA' "$file" || true) tags"
+  done
+} >"$results/pseudo-language.txt"
+
+measure/missing-key >"$results/missing-key.txt"
+measure/without-dates >"$results/without-dates.txt"

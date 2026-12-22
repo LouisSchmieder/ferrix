@@ -5,7 +5,7 @@
       "open": "3 open merge requests",
       "opened": "Opened on December 1, 2026",
       "lines": "12,345 lines changed",
-      "failed": "1 job failed",
+      "failed": "1 commit status failed",
       "finished": "Finished on December 22, 2026",
       "duration": "Took 1,834 seconds"
     },
@@ -14,7 +14,7 @@
       "open": "3 open merge requests",
       "opened": "Opened on December 1, 2026",
       "lines": "12,345 lines changed",
-      "failed": "1 job failed",
+      "failed": "1 commit status failed",
       "finished": "Finished on December 22, 2026",
       "duration": "Took 1,834 seconds"
     },
@@ -23,7 +23,7 @@
       "open": "3 open merge requests",
       "opened": "Opened on December 1, 2026",
       "lines": "12,345 lines changed",
-      "failed": "3 jobs failed",
+      "failed": "3 commit statuses failed",
       "finished": "Finished on December 22, 2026",
       "duration": "Took 1,834 seconds"
     },
@@ -35,7 +35,7 @@
       "open": "3 offene Merge-Requests",
       "opened": "Geöffnet am 1. Dezember 2026",
       "lines": "12.345 Zeilen geändert",
-      "failed": "1 Job fehlgeschlagen",
+      "failed": "1 fehlgeschlagener Commit-Status",
       "finished": "Beendet am 22. Dezember 2026",
       "duration": "Dauerte 1.834 Sekunden"
     },
@@ -44,7 +44,7 @@
       "open": "3 offene Merge-Requests",
       "opened": "Geöffnet am 1. Dezember 2026",
       "lines": "12.345 Zeilen geändert",
-      "failed": "1 Job fehlgeschlagen",
+      "failed": "1 fehlgeschlagener Commit-Status",
       "finished": "Beendet am 22. Dezember 2026",
       "duration": "Dauerte 1.834 Sekunden"
     },
@@ -53,7 +53,7 @@
       "open": "3 offene Merge-Requests",
       "opened": "Geöffnet am 1. Dezember 2026",
       "lines": "12.345 Zeilen geändert",
-      "failed": "3 Jobs fehlgeschlagen",
+      "failed": "3 fehlgeschlagene Commit-Status",
       "finished": "Beendet am 22. Dezember 2026",
       "duration": "Dauerte 1.834 Sekunden"
     },

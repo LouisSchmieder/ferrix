@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Builds one variant like Ferrix's release build and copies it to variants/<name>:
-# `library` (the islands translate with leptos_i18n and the ICU data of all locales), `datagen`
-# (the same with only the ICU data the translations need), `library-without-date` and `datagen-without-date` (the island shows
-# no date), `props` (the islands get translated texts) or `plain` (fixed English texts, no translation).
-# Prints the WASM and JavaScript with Brotli, counted like scripts/check-budgets.
+# Builds one variant like Ferrix's release build and copies it to variants/<variant>. The variants
+# are described in README.md. Prints the WASM and JavaScript with Brotli, counted like
+# scripts/check-budgets. Needs cargo-leptos 0.3.11; `datagen` downloads CLDR data while it builds.
 set -euo pipefail
 cd "$(dirname "$0")"
-variant=${1:?see above}
+variants="plain props library library-without-date datagen datagen-without-date"
+variant=${1:?one of: $variants}
 case "$variant" in
   library) lib=hydrate,library,compiled-data bin=ssr,library ;;
   datagen) lib=hydrate,datagen bin=ssr,library ;;

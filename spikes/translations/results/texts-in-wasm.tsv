@@ -4,8 +4,8 @@ Signed in as	page	0	0	0	0
 Angemeldet als	page	0	0	0	0
 open merge request	page	0	0	0	0
 Opened on	page	0	0	0	0
-Fail one more job	island	1	0	1	1
-Noch einen Job	island	0	0	1	1
-job failed	island	1	0	1	1
-Jobs fehlgeschlagen	island	0	0	1	1
+Fail one more commit status	island	1	0	1	1
+Noch einen Commit-Status	island	0	0	1	1
+commit status failed	island	1	0	1	1
+fehlgeschlagene Commit-Status	island	0	0	1	1
 Finished on	island	1	0	1	1

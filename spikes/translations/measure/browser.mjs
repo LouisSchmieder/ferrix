@@ -26,7 +26,7 @@ for (const locale of locales) {
   const hydrated = await texts();
   await page.click('button');
   await page.click('button');
-  await page.waitForFunction(() => /3/.test(document.getElementById('failed').textContent));
+  await page.waitForFunction(() => /(^|\D)3\D/.test(document.getElementById('failed').textContent));
   const clicked = await texts();
   results[locale] = {
     server: Object.fromEntries(

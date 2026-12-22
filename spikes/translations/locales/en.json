@@ -7,9 +7,9 @@
   "lines_changed": "{{ lines, number }} lines changed",
   "server_only_marker": "Text that only the page uses: PAGE-ONLY-7f3a",
   "island_heading": "Pipeline",
-  "failed_jobs_one": "{{ count }} job failed",
-  "failed_jobs_other": "{{ count }} jobs failed",
-  "fail_one_more": "Fail one more job",
+  "failed_statuses_one": "{{ count }} commit status failed",
+  "failed_statuses_other": "{{ count }} commit statuses failed",
+  "fail_one_more": "Fail one more commit status",
   "finished_on": "Finished on {{ date, date(length: long) }}",
   "duration": "Took {{ seconds, number }} seconds"
 }

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Shows, in a copy, what happens when `de.json` lacks a key or a plural form, without and with `CI`,
+# and when the code uses a key that `en.json` lacks. Needs `jq`.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+copy=$(mktemp -d)
+trap 'rm -rf "$copy"' EXIT
+cp -r Cargo.toml Cargo.lock build.rs src locales "$copy/"
+cd "$copy"
+cp locales/de.json de.json.original
+
+build() {
+  echo "\$ $1"
+  shift
+  "$@" 2>&1 | grep -v -E '^ *(Compiling|Blocking|Finished|Building)'
+  echo "exit status: ${PIPESTATUS[0]}"
+  echo
+}
+
+jq 'del(.fail_one_more)' de.json.original >locales/de.json
+build 'cargo build --features ssr,library   # de.json without "fail_one_more"' \
+  cargo build --features ssr,library
+build 'CI=true cargo build --features ssr,library' \
+  env CI=true cargo build --features ssr,library
+
+jq 'del(.failed_statuses_other)' de.json.original >locales/de.json
+build 'CI=true cargo build --features ssr,library   # de.json without the plural form "failed_statuses_other"' \
+  env CI=true cargo build --features ssr,library
+
+cp de.json.original locales/de.json
+sed -i 's/{t!(i18n, island_heading)}/{t!(i18n, no_such_key)}/' src/app.rs
+build 'cargo build --features ssr,library   # the island uses t!(i18n, no_such_key)' \
+  bash -c 'cargo build --features ssr,library >log 2>&1; status=$?; grep -E -A6 "^error" log | head -8; exit "$status"'

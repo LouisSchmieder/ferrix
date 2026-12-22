@@ -1,2 +1,3 @@
-without dates, library: WASM and JavaScript with Brotli: 121633 bytes
-without dates, datagen: WASM and JavaScript with Brotli: 114991 bytes
+without dates, with format_datetime, library: WASM and JavaScript with Brotli: 121570 bytes
+without dates, without format_datetime, library: WASM and JavaScript with Brotli: 121684 bytes
+without dates, without format_datetime, datagen: WASM and JavaScript with Brotli: 115021 bytes
