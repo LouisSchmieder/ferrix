@@ -8,6 +8,7 @@ pub enum IconName {
     Clock,
     Info,
     Dot,
+    ChevronDown,
 }
 
 impl IconName {
@@ -19,6 +20,7 @@ impl IconName {
             Self::Clock => r#"<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>"#,
             Self::Info => r#"<circle cx="8" cy="8" r="6"/><path d="M8 7.5V11M8 5h.01"/>"#,
             Self::Dot => r#"<circle cx="8" cy="8" r="3" fill="currentColor"/>"#,
+            Self::ChevronDown => r#"<path d="M4.5 6.5L8 10l3.5-3.5"/>"#,
         }
     }
 }

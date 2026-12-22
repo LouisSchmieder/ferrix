@@ -36,7 +36,7 @@ pub(crate) fn overview(components: &[Component]) -> String {
                     .map(|example| {
                         view! {
                             <div class="book-example">
-                                <h3>
+                                <h3 class="book-example-title">
                                     <a href=component.address(example)>
                                         {example.title}
                                     </a>
@@ -48,7 +48,7 @@ pub(crate) fn overview(components: &[Component]) -> String {
                     .collect_view();
                 view! {
                     <section id=component.slug>
-                        <h2>{component.name}</h2>
+                        <h2 class="book-heading">{component.name}</h2>
                         {examples}
                     </section>
                 }
@@ -77,7 +77,7 @@ pub(crate) fn example(component: &Component, example: &Example) -> String {
                 <p class="book-back">
                     <a href=back>{name}</a>
                 </p>
-                <h2>{heading}</h2>
+                <h2 class="book-heading">{heading}</h2>
                 <div class="book-canvas" data-example=address>
                     {show()}
                 </div>

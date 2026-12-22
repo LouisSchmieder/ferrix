@@ -44,6 +44,9 @@ pub fn components() -> Vec<Component> {
         text_area(),
         select(),
         checkbox(),
+        dropdown_menu(),
+        tabs(),
+        confirm_dialog(),
     ]
 }
 
@@ -103,6 +106,7 @@ fn icon() -> Component {
                         <Icon name=IconName::Clock/>
                         <Icon name=IconName::Info/>
                         <Icon name=IconName::Dot/>
+                        <Icon name=IconName::ChevronDown/>
                     }
                     .into_any()
                 },
@@ -524,6 +528,100 @@ fn checkbox() -> Component {
                             label="I accept the terms of use"
                             error="Accept the terms of use to continue."
                         />
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn dropdown_menu() -> Component {
+    Component {
+        name: "DropdownMenu",
+        slug: "dropdown-menu",
+        examples: vec![Example {
+            slug: "links",
+            title: "Links",
+            view: || {
+                view! {
+                    <DropdownMenu id="project-menu" label="Project">
+                        <MenuLink slot href="#settings">"Settings"</MenuLink>
+                        <MenuLink slot href="#members">"Members"</MenuLink>
+                        <MenuLink slot href="#webhooks">"Webhooks"</MenuLink>
+                    </DropdownMenu>
+                }
+                .into_any()
+            },
+        }],
+    }
+}
+
+fn tabs() -> Component {
+    Component {
+        name: "Tabs",
+        slug: "tabs",
+        examples: vec![Example {
+            slug: "pages",
+            title: "Pages, one of them current",
+            view: || {
+                view! {
+                    <Tabs label="Merge request">
+                        <Tab slot href="#overview" current=true>"Overview"</Tab>
+                        <Tab slot href="#commits">
+                            "Commits"
+                            <Badge variant=BadgeVariant::Neutral>"12"</Badge>
+                        </Tab>
+                        <Tab slot href="#changes">"Changes"</Tab>
+                        <Tab slot href="#pipelines">"Pipelines"</Tab>
+                    </Tabs>
+                }
+                .into_any()
+            },
+        }],
+    }
+}
+
+fn confirm_dialog() -> Component {
+    Component {
+        name: "ConfirmDialog",
+        slug: "confirm-dialog",
+        examples: vec![
+            Example {
+                slug: "danger",
+                title: "Danger",
+                view: || {
+                    view! {
+                        <ConfirmDialog
+                            id="delete-project"
+                            trigger="Delete project"
+                            title="Delete acme/backend?"
+                            confirm="Delete project"
+                            cancel="Cancel"
+                            action="#deleted"
+                            danger=true
+                        >
+                            "Its repository, merge requests and reports are deleted. This cannot be undone."
+                        </ConfirmDialog>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "standard",
+                title: "Standard",
+                view: || {
+                    view! {
+                        <ConfirmDialog
+                            id="close-merge-request"
+                            trigger="Close merge request"
+                            title="Close this merge request?"
+                            confirm="Close merge request"
+                            cancel="Cancel"
+                            action="#closed"
+                        >
+                            "It can be reopened later."
+                        </ConfirmDialog>
                     }
                     .into_any()
                 },
