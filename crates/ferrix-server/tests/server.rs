@@ -380,15 +380,18 @@ fn the_start_page_has_header_breadcrumb_and_the_switcher_of_theme_and_mode() {
         page.contains("<a href=\"/\" aria-current=\"page\""),
         "{page}"
     );
-    assert!(
-        page.contains("data-component=\"AppearanceSwitcher_"),
-        "{page}"
-    );
+    let (_, island) = page
+        .split_once("data-component=\"AppearanceSwitcher_")
+        .expect("the switcher of theme and mode");
     // Hidden until the island runs, because without JavaScript it would do nothing.
-    assert!(
-        page.contains("<div hidden class=\"flex items-center gap-4\"><label"),
-        "{page}"
-    );
+    let (_, switcher) = island
+        .split_once("<div")
+        .expect("the element of the switcher");
+    assert!(switcher.starts_with(" hidden"), "{page}");
+    let (_, inside) = switcher
+        .split_once('>')
+        .expect("the content of the switcher");
+    assert!(inside.starts_with("<label"), "{page}");
 }
 
 #[test]

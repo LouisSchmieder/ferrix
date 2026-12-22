@@ -1,6 +1,10 @@
-// What several tests need: the stored theme and mode, and waiting for the islands.
+// What several tests need: the example pages, the stored theme and mode, and waiting for the islands.
+
+import { existsSync, readdirSync } from "node:fs";
 
 import { expect, type Page } from "@playwright/test";
+
+import { DESIGN_BOOK_DIRECTORY } from "./addresses.ts";
 
 export const THEMES = ["standard", "high-contrast"] as const;
 export const MODES = ["light", "dark"] as const;
@@ -30,4 +34,19 @@ export async function storeAppearance(page: Page, theme: Theme, mode: Mode): Pro
  */
 export async function waitForIslands(page: Page): Promise<void> {
   await expect(page.locator("body > header").getByRole("combobox").first()).toBeVisible();
+}
+
+/**
+ * The address of every example page, relative to the root, such as `button/primary/`. Read when
+ * the tests are collected, so that each example is a test of its own.
+ */
+export function examplePages(): string[] {
+  if (!existsSync(DESIGN_BOOK_DIRECTORY)) {
+    return [];
+  }
+  return readdirSync(DESIGN_BOOK_DIRECTORY, { recursive: true, encoding: "utf8" })
+    .map((path) => path.split("\\").join("/"))
+    .filter((path) => /^[^/]+\/[^/]+\/index\.html$/.test(path))
+    .map((path) => path.slice(0, -"index.html".length))
+    .sort();
 }
