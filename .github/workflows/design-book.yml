@@ -10,11 +10,11 @@ on:
 permissions:
   contents: read
 
-# One group for every run, because all of them deploy to the same website. Without
-# `cancel-in-progress`, so that a running deployment is never stopped halfway; a newer run that waits
-# replaces an older one that waits.
+# Only runs of `main` share a group, because they deploy to the same website; runs of other branches
+# only build, and must not replace a run of `main` that waits. Without `cancel-in-progress`, so that a
+# running deployment is never stopped halfway; a newer run of `main` that waits replaces an older one.
 concurrency:
-  group: pages
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('pages-{0}', github.ref) }}
 
 env:
   CARGO_TERM_COLOR: always
