@@ -1,0 +1,16 @@
+{
+  "name": "ferrix-browser-tests",
+  "private": true,
+  "description": "Tests of the UI in a real browser, against the server and the design book",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}

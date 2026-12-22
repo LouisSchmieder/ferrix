@@ -248,9 +248,11 @@ Tests run against real components instead of mocks.
 | Protocol | Clone, fetch, push, force push, rejected push, large repository, aborted transfer | Real `git` client against a running server, over HTTPS and SSH |
 | Permissions | Every role against every action on every entry point | One table; an endpoint without an entry fails the test |
 | Design book | Every component has an example | A test that fails if a component has none; whether all variants and states are shown is left to review |
-| Browser | Components, themes and mode | Playwright and axe at the design book, CI only |
+| Browser | Components with axe against WCAG 2.2 AA in each theme, light and dark; theme and mode from the first paint; keyboard use; no hard-coded texts, in the pseudo-language | Playwright in Chromium at the design book and a development build of the server, CI only |
 | | Sign in, open, comment on and merge a merge request | Playwright against a running server, CI only |
 | Budgets | WASM and JavaScript size (fails the check), idle memory (reported only) | `scripts/check-budgets` on a release build, CI only |
+
+The browser tests are written in TypeScript in `tests/browser`, with a lockfile of their own; Node is needed only for them. They take the examples from the overview of the design book, so a new example is checked without changing a test. They do not compare screenshots.
 
 `cargo nextest run` runs everything except the levels Browser and Budgets and the doc tests, which `cargo test --workspace --doc` runs. It needs `git` and PostgreSQL, the latter started through Docker Compose. A missing database is a failure with instructions, never a skipped test. The target is under two minutes for a full run.
 
@@ -261,7 +263,7 @@ A test that runs for 30 seconds is ended and fails under its name. The limit is 
 GitHub Actions, with the same commands as on a developer's machine:
 
 - **Pull request, required:** format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
-- **Pull request, separate job:** browser tests; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets; the design book, offered as an artifact
+- **Pull request, separate job:** browser tests against the server and the design book; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets; the design book, offered as an artifact
 - **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
 - **After a merge that changes dependencies, and daily:** store the compiled dependencies that pull requests reuse. Pull requests only read these caches, and Cargo compiles whatever a cache does not contain.
 - **After every merge to `main`:** deploy the design book to GitHub Pages

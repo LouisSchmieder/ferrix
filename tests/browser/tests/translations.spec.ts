@@ -1,0 +1,45 @@
+// In the pseudo-language `en-XA`, every text is bracketed: `[Ƒéŕŕîẋ···]`. A text without brackets did
+// not come from a translation file. Development builds of the server contain the pseudo-language.
+
+import { expect, test } from "@playwright/test";
+
+import { SERVER } from "../addresses.ts";
+import { waitForIslands } from "../support.ts";
+
+/** A text that a user sees or a screen reader reads, and whether it belongs to an island. */
+type Text = { text: string; inIsland: boolean };
+
+const PAGES = [{ name: "the start page", address: SERVER }];
+
+// Chromium sends it as `Accept-Language`.
+test.use({ locale: "en-XA" });
+
+for (const { name, address } of PAGES) {
+  test(`no text on ${name} is hard-coded, in the page and in islands`, async ({ page }) => {
+    await page.goto(address);
+    await waitForIslands(page);
+
+    const texts: Text[] = await page.evaluate(() => {
+      const found: Text[] = [{ text: document.title, inIsland: false }];
+      const inIsland = (element: Element | null) => element?.closest("leptos-island") != null;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const parent = node.parentElement;
+        if (parent?.closest("script, style") == null && node.textContent?.trim()) {
+          found.push({ text: node.textContent, inIsland: inIsland(parent) });
+        }
+      }
+      for (const attribute of ["aria-label", "title", "alt", "placeholder"]) {
+        for (const element of document.body.querySelectorAll(`[${attribute}]`)) {
+          found.push({ text: element.getAttribute(attribute) ?? "", inIsland: inIsland(element) });
+        }
+      }
+      return found;
+    });
+
+    expect(texts.filter((text) => text.inIsland).length, "texts in islands").toBeGreaterThan(0);
+    expect(texts.filter((text) => !text.inIsland).length, "texts outside islands").toBeGreaterThan(0);
+    const hardCoded = texts.filter(({ text }) => !/^\[.*\]$/s.test(text.trim()));
+    expect(hardCoded, "texts that are not in the pseudo-language").toEqual([]);
+  });
+}

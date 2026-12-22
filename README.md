@@ -163,6 +163,27 @@ cargo leptos build --release --precompress
 scripts/check-budgets
 ```
 
+### Browser tests
+
+CI tests the UI in Chromium with [Playwright](https://playwright.dev/): [axe](https://github.com/dequelabs/axe-core) checks every example of the design book against WCAG 2.2 AA in each theme, in light and dark, and further tests cover the first paint, the keyboard and the pseudo-language. They need [Node.js](https://nodejs.org/) 24 or newer, which Ferrix itself does not, the design book and a development build of the server with its assets, in this order because both write to `target/site`:
+
+```sh
+scripts/build-design-book
+cargo leptos build
+```
+
+Then, with the PostgreSQL from above:
+
+```sh
+cd tests/browser
+npm ci
+npx playwright install chromium
+npm run typecheck
+npm test
+```
+
+The tests start the server on port 3100 and serve the design book on port 3101 below `/ferrix/`, as GitHub Pages does. Outside CI they use a server that already listens there, so stop it after a new build. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results`; `npx playwright show-trace <file>` opens one.
+
 ### Database queries
 
 sqlx checks every query against the schema at compile time. Normal builds use the committed metadata in `.sqlx` and need no database. After changing a query or a migration, update the metadata and commit it. This needs the running PostgreSQL from above and `sqlx-cli` in the same version as sqlx in `Cargo.lock`:

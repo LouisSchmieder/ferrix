@@ -74,6 +74,18 @@ jobs:
               cargo clean --workspace --target-dir target/front --profile wasm-release
               cargo clean --workspace --target-dir target/front --profile wasm-release --target wasm32-unknown-unknown
               rm -r target/site target/design-book
+          - name: browser
+            cargo-leptos: true
+            build: |
+              scripts/build-design-book
+              cargo leptos build
+            clean: |
+              cargo clean --workspace
+              cargo clean --workspace --target-dir target/front
+              cargo clean --workspace --target-dir target/front --target wasm32-unknown-unknown
+              cargo clean --workspace --target-dir target/front --profile wasm-release
+              cargo clean --workspace --target-dir target/front --profile wasm-release --target wasm32-unknown-unknown
+              rm -r target/site target/design-book
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
