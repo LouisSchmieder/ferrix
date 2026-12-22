@@ -5,15 +5,21 @@
 
 mod badge;
 mod button;
+mod confirm_dialog;
+mod dropdown_menu;
 mod form;
 mod icon;
 mod link;
+mod tabs;
 
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonVariant};
+pub use confirm_dialog::ConfirmDialog;
+pub use dropdown_menu::{DropdownMenu, MenuLink};
 pub use form::{Checkbox, Select, SelectOption, TextArea, TextField, TextFieldKind};
 pub use icon::{Icon, IconName};
 pub use link::{Link, LinkVariant};
+pub use tabs::{Tab, Tabs};
 
 #[cfg(all(test, feature = "ssr"))]
 mod tests {

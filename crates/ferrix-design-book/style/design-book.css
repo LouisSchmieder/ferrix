@@ -28,7 +28,7 @@
   padding: 24px 32px 32px;
 }
 
-.book-main h2 {
+.book-main h2:not(dialog h2) {
   margin: 32px 0 12px;
   font-size: var(--text-lg);
   font-weight: 650;
