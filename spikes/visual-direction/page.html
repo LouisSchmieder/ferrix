@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge requests · platform/ferrix</title>
+<script>
+  // Spike only: ?draft=a|b|c picks the stylesheet, ?mode=light|dark overrides the system mode.
+  const params = new URLSearchParams(location.search);
+  const draft = ["a", "b", "c"].includes(params.get("draft")) ? params.get("draft") : "a";
+  const mode = params.get("mode");
+  if (mode === "light" || mode === "dark") document.documentElement.dataset.mode = mode;
+  document.documentElement.dataset.draft = draft;
+  document.write('<link rel="stylesheet" href="' + draft + '.css">');
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="#"><span class="brand-mark" aria-hidden="true"></span>Ferrix</a>
+  <form class="search" role="search">
+    <label class="visually-hidden" for="q">Search</label>
+    <input id="q" type="search" placeholder="Search projects and merge requests">
+  </form>
+  <nav class="topnav" aria-label="Instance">
+    <a href="#">Projects</a>
+    <a href="#">Groups</a>
+    <a href="#">Review requests <span class="count">3</span></a>
+  </nav>
+  <a class="avatar" href="#" aria-label="Your profile">AL</a>
+</header>
+
+<div class="shell">
+  <nav class="sidenav" aria-label="Project">
+    <a href="#">Overview</a>
+    <a href="#">Code</a>
+    <a href="#" aria-current="page">Merge requests <span class="count">6</span></a>
+    <a href="#">Commit statuses</a>
+    <a href="#">Reports</a>
+    <a href="#">Members</a>
+    <a href="#">Settings</a>
+  </nav>
+
+  <main id="main">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <ol>
+        <li><a href="#">platform</a></li>
+        <li><a href="#">ferrix</a></li>
+        <li><a href="#" aria-current="page">Merge requests</a></li>
+      </ol>
+    </nav>
+
+    <div class="page-head">
+      <h1>Merge requests</h1>
+      <div class="actions">
+        <a class="btn" href="#">Filter</a>
+        <a class="btn btn-primary" href="#new">New merge request</a>
+      </div>
+    </div>
+
+    <div class="notice notice-failure" role="alert">
+      <span class="notice-icon" aria-hidden="true">✕</span>
+      <div>
+        <strong>Commit status <code>ci/test</code> failed on <code>main</code>.</strong>
+        Merges into <code>main</code> are blocked until it passes. <a href="#">View commit 4f1c2e9</a>
+      </div>
+    </div>
+
+    <div class="notice notice-info" role="status">
+      <span class="notice-icon" aria-hidden="true">i</span>
+      <div>Reports for this project are compared with the latest baseline on <code>main</code>.</div>
+    </div>
+
+    <div class="tabs" role="group" aria-label="State">
+      <a href="#" aria-current="true">Open <span class="count">6</span></a>
+      <a href="#">Merged <span class="count">218</span></a>
+      <a href="#">Closed <span class="count">31</span></a>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <caption class="visually-hidden">Open merge requests</caption>
+        <thead>
+          <tr>
+            <th scope="col">Merge request</th>
+            <th scope="col">Author</th>
+            <th scope="col">Commit status</th>
+            <th scope="col" class="num">Approvals</th>
+            <th scope="col" class="num">Updated</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <a class="mr-title" href="#">Stream diff hunks lazily</a>
+              <div class="meta"><span class="id">!142</span> <span class="branch">feat/lazy-hunks</span> → <span class="branch">main</span></div>
+            </td>
+            <td>alinde</td>
+            <td><span class="badge badge-success"><span aria-hidden="true">✓</span> Success</span></td>
+            <td class="num">2 of 2</td>
+            <td class="num">12 min ago</td>
+          </tr>
+          <tr>
+            <td>
+              <a class="mr-title" href="#">Fix race in job retry after a restart</a>
+              <div class="meta"><span class="id">!141</span> <span class="branch">fix/job-retry-race</span> → <span class="branch">main</span></div>
+            </td>
+            <td>mkovac</td>
+            <td><span class="badge badge-failure"><span aria-hidden="true">✕</span> Failure</span></td>
+            <td class="num">1 of 2</td>
+            <td class="num">40 min ago</td>
+          </tr>
+          <tr>
+            <td>
+              <a class="mr-title" href="#">Export traces over OTLP</a>
+              <span class="badge badge-neutral">Draft</span>
+              <div class="meta"><span class="id">!139</span> <span class="branch">feat/otlp</span> → <span class="branch">main</span></div>
+            </td>
+            <td>jsato</td>
+            <td><span class="badge badge-pending"><span aria-hidden="true">○</span> Pending</span></td>
+            <td class="num">0 of 2</td>
+            <td class="num">2 h ago</td>
+          </tr>
+          <tr>
+            <td>
+              <a class="mr-title" href="#">Update sqlx to 0.9</a>
+              <div class="meta"><span class="id">!137</span> <span class="branch">deps/sqlx-0.9</span> → <span class="branch">main</span></div>
+            </td>
+            <td>renovate</td>
+            <td><span class="badge badge-success"><span aria-hidden="true">✓</span> Success</span></td>
+            <td class="num">0 of 2</td>
+            <td class="num">yesterday</td>
+          </tr>
+          <tr>
+            <td>
+              <a class="mr-title" href="#">Rework merge rules for protected branches</a>
+              <span class="badge badge-failure-subtle">Blocked</span>
+              <div class="meta"><span class="id">!135</span> <span class="branch">feat/merge-rules</span> → <span class="branch">release/0.4</span></div>
+            </td>
+            <td>alinde</td>
+            <td><span class="badge badge-failure"><span aria-hidden="true">✕</span> Failure</span></td>
+            <td class="num">2 of 2</td>
+            <td class="num">3 days ago</td>
+          </tr>
+          <tr>
+            <td>
+              <a class="mr-title" href="#">Explain how to write an ADR</a>
+              <div class="meta"><span class="id">!131</span> <span class="branch">docs/adr-howto</span> → <span class="branch">main</span></div>
+            </td>
+            <td>pnovak</td>
+            <td><span class="badge badge-neutral"><span aria-hidden="true">–</span> None</span></td>
+            <td class="num">1 of 1</td>
+            <td class="num">Dec 12</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <section class="panel" id="new" aria-labelledby="new-title">
+      <h2 id="new-title">New merge request</h2>
+      <form class="form">
+        <div class="row">
+          <div class="field">
+            <label for="source">Source branch</label>
+            <select id="source">
+              <option>feat/lazy-hunks</option>
+              <option>fix/job-retry-race</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="target">Target branch</label>
+            <select id="target">
+              <option>main</option>
+              <option>release/0.4</option>
+            </select>
+          </div>
+        </div>
+        <div class="field field-invalid">
+          <label for="title">Title</label>
+          <input id="title" type="text" aria-invalid="true" aria-describedby="title-error">
+          <p class="error" id="title-error">Enter a title.</p>
+        </div>
+        <div class="field">
+          <label for="description">Description <span class="optional">optional</span></label>
+          <textarea id="description" rows="4" aria-describedby="description-hint" placeholder="What does this change, and why?"></textarea>
+          <p class="hint" id="description-hint">Markdown is supported. Mention issues with #123.</p>
+        </div>
+        <div class="checks">
+          <label class="check"><input type="checkbox" checked> Delete the source branch after the merge</label>
+          <label class="check"><input type="checkbox"> Mark as draft</label>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Create merge request</button>
+          <button class="btn" type="button">Cancel</button>
+          <button class="btn" type="button" disabled>Merge</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+</body>
+</html>
