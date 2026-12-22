@@ -7,6 +7,7 @@ pub enum IconName {
     Cross,
     Clock,
     Info,
+    Warning,
     Dot,
     ChevronDown,
 }
@@ -19,6 +20,7 @@ impl IconName {
             Self::Cross => r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>"#,
             Self::Clock => r#"<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>"#,
             Self::Info => r#"<circle cx="8" cy="8" r="6"/><path d="M8 7.5V11M8 5h.01"/>"#,
+            Self::Warning => r#"<path d="M8 2.5l6 11H2z"/><path d="M8 6.5V9.5M8 11.5h.01"/>"#,
             Self::Dot => r#"<circle cx="8" cy="8" r="3" fill="currentColor"/>"#,
             Self::ChevronDown => r#"<path d="M4.5 6.5L8 10l3.5-3.5"/>"#,
         }
