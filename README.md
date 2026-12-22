@@ -59,7 +59,9 @@ curl -i http://127.0.0.1:3000/-/health
 
 ## Design book
 
-The design book shows every component with its variants and states, with the same CSS and WASM as the product. This builds it into `target/design-book`, with cargo-leptos from above:
+The design book shows every component with its variants and states, with the same CSS and WASM as the product. The version of `main` is at <https://louisschmieder.github.io/ferrix/>, deployed after every merge.
+
+This builds it into `target/design-book`, with cargo-leptos from above:
 
 ```sh
 scripts/build-design-book
