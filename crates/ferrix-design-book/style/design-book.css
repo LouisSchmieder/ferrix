@@ -1,0 +1,72 @@
+/* The frame of the design book, after the CSS of the product. It uses the design tokens of the
+   product and adds no classes to it, so the product's CSS stays as users get it. */
+
+.book-header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 56px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-panel);
+}
+
+.book-brand {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.book-switcher {
+  margin-left: auto;
+}
+
+.book-main {
+  max-width: 1080px;
+  padding: 24px 32px 32px;
+}
+
+.book-main h2 {
+  margin: 32px 0 12px;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.book-main h3 {
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+
+.book-main h3 a,
+.book-back a,
+.book-contents a {
+  color: var(--color-accent);
+}
+
+.book-contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.book-example {
+  margin-bottom: 16px;
+}
+
+/* Examples with several elements show them side by side. */
+.book-canvas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-panel);
+}

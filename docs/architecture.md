@@ -93,8 +93,12 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 
 The design book shows every component with its variants and states ([ADR-0013](adr/0013-own-design-book.md)).
 
-- The components live in `ferrix-web`. `ferrix-design-book` contains their examples, the navigation and the export to static files.
-- It loads the same CSS and WASM as the product.
+- Reusable components live in the module `components` of `ferrix-web`. They contain no texts and get them as arguments. Pages and one-off parts do not belong there.
+- `ferrix-design-book` contains the examples, the navigation and the export to static files. It renders the pages like the server, islands included, and the theme and mode switcher of the product changes them.
+- It loads the same CSS and WASM as the product. Its own frame has a stylesheet of its own, so the CSS of the product contains no classes for it.
+- Every example has a page of its own at a fixed address, `<component>/<example>/`, for screenshot comparisons.
+- Every address in it is relative, so the website works below any path, such as `/ferrix/` on GitHub Pages.
+- Its own texts, such as the names of examples, are English and not translated: it is a tool for developers, not part of the user interface.
 - It has no server, so islands that call server functions do not work in it.
 - It is deployed to GitHub Pages, separate from any instance.
 
@@ -215,7 +219,7 @@ English is the only language in v1, but adding one must not require code changes
 - Dates, numbers and relative times are formatted for the active locale.
 - Domain crates and the API return stable error codes; `ferrix-web` turns them into text.
 - Islands receive only the texts they need, so translations do not inflate the WASM. They get them as props and contain no translation library ([ADR-0014](adr/0014-translate-on-the-server.md)): one texts struct per island, such as `PipelineTexts`, built in one place on the server.
-- User content, logs, the command line and API field names are not translated.
+- User content, logs, the command line, API field names and the design book's own texts are not translated.
 
 The translation files are in `crates/ferrix-web/locales`, one per language, and `en.json` defines the keys. `build.rs` turns them into the module `i18n` for the server:
 
@@ -257,7 +261,7 @@ A test that runs for 30 seconds is ended and fails under its name. The limit is 
 GitHub Actions, with the same commands as on a developer's machine:
 
 - **Pull request, required:** format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
-- **Pull request, separate job:** browser tests; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets
+- **Pull request, separate job:** browser tests; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets; the design book, offered as an artifact
 - **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
 - **After a merge that changes dependencies, and daily:** store the compiled dependencies that pull requests reuse. Pull requests only read these caches, and Cargo compiles whatever a cache does not contain.
 - **After every merge to `main`:** deploy the design book to GitHub Pages

@@ -841,6 +841,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrix-design-book"
+version = "0.1.0"
+dependencies = [
+ "ferrix-web",
+ "hydration_context",
+ "leptos",
+ "syn 2.0.119",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ferrix-server"
 version = "0.1.0"
 dependencies = [

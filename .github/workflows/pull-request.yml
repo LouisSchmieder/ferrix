@@ -124,6 +124,28 @@ jobs:
       # last, because it builds the binary again, with features that only tests need.
       - run: cargo nextest run --release --package ferrix-server
 
+  design-book:
+    name: Design book
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/restore-dependencies
+        with:
+          name: design-book
+      - uses: ./.github/actions/install-cargo-leptos
+      - run: scripts/build-design-book
+      # To look at it, unpack it and serve the directory with any static web server.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-book
+          path: target/design-book
+          if-no-files-found: error
+          retention-days: 14
+
   workflows:
     name: Workflows
     runs-on: ubuntu-24.04

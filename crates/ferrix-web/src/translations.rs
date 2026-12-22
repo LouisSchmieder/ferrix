@@ -8,7 +8,7 @@ use leptos_i18n::Locale as _;
 // Written by `build.rs`.
 include!(concat!(env!("OUT_DIR"), "/i18n/mod.rs"));
 
-pub(crate) use i18n::Locale;
+pub use i18n::Locale;
 
 /// The language that best matches the `Accept-Language` header of the request, or English.
 pub(crate) fn request_locale() -> Locale {
