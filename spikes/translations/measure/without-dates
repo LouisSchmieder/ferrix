@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Builds `library` and `datagen` from a copy whose translations contain no date at all, and without
+# the `format_datetime` feature, to show what a single date formatter costs every island.
+# Prints the WASM and JavaScript with Brotli. Needs `jq`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+copy=$(mktemp -d)
+trap 'rm -rf "$copy"' EXIT
+cp -r Cargo.toml Cargo.lock build.rs build-variant src locales "$copy/"
+cd "$copy"
+for file in locales/*.json; do
+  jq 'del(.opened_on, .finished_on)' "$file" >"$file.new"
+  mv "$file.new" "$file"
+done
+sed -i '/^  "format_datetime",$/d; s/"format_datetime", //' Cargo.toml
+# Removes every line of `src/app.rs` that uses a date.
+sed -i \
+  -e '/use leptos_i18n::reexports::icu::datetime::input::Date;/d' \
+  -e '/Date::try_new_iso/d' \
+  -e '/opened_on/d' \
+  -e '/cfg!(feature = "no-island-date")/,/finished_on/d' \
+  -e 's/finished=td_string!(locale, finished_on, date = finished).to_string()/finished=String::new()/' \
+  src/app.rs
+for variant in library datagen; do
+  # Its own target directory: the dependencies have other features than in the spike.
+  CARGO_TARGET_DIR="$copy/target" ./build-variant "$variant" | tail -1 | sed 's/^/without dates, /'
+done

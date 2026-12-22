@@ -1,0 +1,15 @@
+{
+  "page_title": "Merge request !{{ number }}",
+  "signed_in_as": "Signed in as {{ name }}",
+  "open_merge_requests_one": "{{ count }} open merge request",
+  "open_merge_requests_other": "{{ count }} open merge requests",
+  "opened_on": "Opened on {{ date, date(length: long) }}",
+  "lines_changed": "{{ lines, number }} lines changed",
+  "server_only_marker": "Text that only the page uses: PAGE-ONLY-7f3a",
+  "island_heading": "Pipeline",
+  "failed_jobs_one": "{{ count }} job failed",
+  "failed_jobs_other": "{{ count }} jobs failed",
+  "fail_one_more": "Fail one more job",
+  "finished_on": "Finished on {{ date, date(length: long) }}",
+  "duration": "Took {{ seconds, number }} seconds"
+}

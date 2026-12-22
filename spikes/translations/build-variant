@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Builds one variant like Ferrix's release build and copies it to variants/<name>:
+# `library` (the islands translate with leptos_i18n and the ICU data of all locales), `datagen`
+# (the same with only the ICU data the translations need), `library-without-date` and `datagen-without-date` (the island shows
+# no date), `props` (the islands get translated texts) or `plain` (fixed English texts, no translation).
+# Prints the WASM and JavaScript with Brotli, counted like scripts/check-budgets.
+set -euo pipefail
+cd "$(dirname "$0")"
+variant=${1:?see above}
+case "$variant" in
+  library) lib=hydrate,library,compiled-data bin=ssr,library ;;
+  datagen) lib=hydrate,datagen bin=ssr,library ;;
+  library-without-date) lib=hydrate,library,compiled-data,no-island-date bin=ssr,library,no-island-date ;;
+  datagen-without-date) lib=hydrate,datagen,no-island-date bin=ssr,library,no-island-date ;;
+  props) lib=hydrate bin=ssr ;;
+  plain) lib=hydrate,plain bin=ssr,plain ;;
+  *) echo "unknown variant $variant" >&2; exit 1 ;;
+esac
+cargo leptos build --release --precompress --lib-features "$lib" --bin-features "$bin"
+rm -rf "variants/$variant"
+mkdir -p "variants/$variant"
+cp -r site "variants/$variant/site"
+cp target/release/translations "variants/$variant/translations"
+total=0
+for file in variants/"$variant"/site/pkg/*.wasm variants/"$variant"/site/pkg/*.js; do
+  size=$(stat --format=%s "$file.br")
+  total=$((total + size))
+  echo "$file $(stat --format=%s "$file") raw, $size brotli"
+done
+echo "$variant: WASM and JavaScript with Brotli: $total bytes"

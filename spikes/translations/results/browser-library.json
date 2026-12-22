@@ -1,0 +1,62 @@
+{
+  "en": {
+    "server": {
+      "signed-in": "Signed in as Ada",
+      "open": "3 open merge requests",
+      "opened": "Opened on December 1, 2026",
+      "lines": "12,345 lines changed",
+      "failed": "1 job failed",
+      "finished": "Finished on December 22, 2026",
+      "duration": "Took 1,834 seconds"
+    },
+    "hydrated": {
+      "signed-in": "Signed in as Ada",
+      "open": "3 open merge requests",
+      "opened": "Opened on December 1, 2026",
+      "lines": "12,345 lines changed",
+      "failed": "1 job failed",
+      "finished": "Finished on December 22, 2026",
+      "duration": "Took 1,834 seconds"
+    },
+    "afterTwoClicks": {
+      "signed-in": "Signed in as Ada",
+      "open": "3 open merge requests",
+      "opened": "Opened on December 1, 2026",
+      "lines": "12,345 lines changed",
+      "failed": "3 jobs failed",
+      "finished": "Finished on December 22, 2026",
+      "duration": "Took 1,834 seconds"
+    },
+    "console": []
+  },
+  "de": {
+    "server": {
+      "signed-in": "Angemeldet als Ada",
+      "open": "3 offene Merge-Requests",
+      "opened": "Geöffnet am 1. Dezember 2026",
+      "lines": "12.345 Zeilen geändert",
+      "failed": "1 Job fehlgeschlagen",
+      "finished": "Beendet am 22. Dezember 2026",
+      "duration": "Dauerte 1.834 Sekunden"
+    },
+    "hydrated": {
+      "signed-in": "Angemeldet als Ada",
+      "open": "3 offene Merge-Requests",
+      "opened": "Geöffnet am 1. Dezember 2026",
+      "lines": "12.345 Zeilen geändert",
+      "failed": "1 Job fehlgeschlagen",
+      "finished": "Beendet am 22. Dezember 2026",
+      "duration": "Dauerte 1.834 Sekunden"
+    },
+    "afterTwoClicks": {
+      "signed-in": "Angemeldet als Ada",
+      "open": "3 offene Merge-Requests",
+      "opened": "Geöffnet am 1. Dezember 2026",
+      "lines": "12.345 Zeilen geändert",
+      "failed": "3 Jobs fehlgeschlagen",
+      "finished": "Beendet am 22. Dezember 2026",
+      "duration": "Dauerte 1.834 Sekunden"
+    },
+    "console": []
+  }
+}

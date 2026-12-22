@@ -1,0 +1,43 @@
+$ curl -H "Accept-Language: en-XA" (debug build)
+<html dir="ltr" lang="en-XA">
+<title>[Ṁéŕĝé ŕéǫûéšţ !89·····]</title>
+<p id="signed-in">[Šîĝñéð îñ áš Ada····]</p>
+<p id="open">[3 öþéñ ɱéŕĝé ŕéǫûéšţš·······]</p>
+<p id="opened">[Öþéñéð öñ December 1, 2026····]</p>
+<p id="lines">[12,345 ļîñéš çĥáñĝéð·····]</p>
+<p id="marker">[Ţéẋţ ţĥáţ öñļý ţĥé þáĝé ûšéš: ÞÅĜÉ-ÖÑĻÝ-7ƒ3á··············]</p>
+<h2>[Þîþéļîñé····]</h2>
+<p id="failed">[1 ĵöƀ ƒáîļéð····]</p>
+<p id="finished">[Ƒîñîšĥéð öñ December 22, 2026····]</p>
+<p id="duration">[Ţööķ 1,834 šéçöñðš·····]</p>
+<button>[Ƒáîļ öñé ɱöŕé ĵöƀ······]</button>
+
+$ curl -H "Accept-Language: en-XA" (release build, variant library)
+<html dir="ltr" lang="en">
+<title>Merge request !89</title>
+<p id="signed-in">Signed in as Ada</p>
+<p id="open">3 open merge requests</p>
+<p id="opened">Opened on December 1, 2026</p>
+<p id="lines">12,345 lines changed</p>
+<p id="marker">Text that only the page uses: PAGE-ONLY-7f3a</p>
+<h2>Pipeline</h2>
+<p id="failed">1 job failed</p>
+<p id="finished">Finished on December 22, 2026</p>
+<p id="duration">Took 1,834 seconds</p>
+<button>Fail one more job</button>
+
+en-XA in the release binaries and WASM:
+variants/datagen/translations: 0 texts, locale tag 'en-XA' 0
+variants/datagen-without-date/translations: 0 texts, locale tag 'en-XA' 0
+variants/library/translations: 0 texts, locale tag 'en-XA' 0
+variants/library-without-date/translations: 0 texts, locale tag 'en-XA' 0
+variants/plain/translations: 0 texts, locale tag 'en-XA' 0
+variants/props/translations: 0 texts, locale tag 'en-XA' 0
+variants/datagen/site/pkg/translations.wasm: 0 texts, locale tag 'en-XA' 0
+variants/datagen-without-date/site/pkg/translations.wasm: 0 texts, locale tag 'en-XA' 0
+variants/library/site/pkg/translations.wasm: 0 texts, locale tag 'en-XA' 0
+variants/library-without-date/site/pkg/translations.wasm: 0 texts, locale tag 'en-XA' 0
+variants/plain/site/pkg/translations.wasm: 0 texts, locale tag 'en-XA' 0
+variants/props/site/pkg/translations.wasm: 0 texts, locale tag 'en-XA' 0
+
+en-XA in the debug binary: 1

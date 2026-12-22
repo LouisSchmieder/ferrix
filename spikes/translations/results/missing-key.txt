@@ -1,0 +1,28 @@
+$ cargo build --features ssr,library   # de.json without "fail_one_more"
+warning: translations@0.0.0: Missing key "fail_one_more" in locale "de"
+exit status: 0
+
+$ CI=true cargo build --features ssr,library
+error: failed to run custom build command for `translations v0.0.0 (/home/lschmieder/ferrix/spikes/translations)`
+
+Caused by:
+  process didn't exit successfully: `/home/lschmieder/ferrix/spikes/translations/target/debug/build/translations/1cf64b0ad77bf972/out/build_script_build` (exit status: 1)
+  --- stdout
+  cargo::rerun-if-changed=build.rs
+  cargo::rerun-if-changed=locales
+  cargo::rerun-if-env-changed=CI
+
+  --- stderr
+  Error: "Missing key \"fail_one_more\" in locale \"de\""
+exit status: 101
+
+$ cargo build --features ssr,library   # the island uses t!(i18n, no_such_key)
+error[E0599]: no method named `no_such_key` found for struct `I18nKeys` in the current scope
+   --> src/app.rs:121:27
+    |
+121 |             <h2>{t!(i18n, no_such_key)}</h2>
+    |                           ^^^^^^^^^^^ method not found in `I18nKeys`
+    |
+   ::: /home/lschmieder/ferrix/spikes/translations/target/debug/build/translations/c38199be0934b351/out/i18n/mod.rs:1:4517
+--
+error: could not compile `translations` (lib) due to 1 previous error
