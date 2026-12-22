@@ -874,11 +874,13 @@ dependencies = [
  "leptos_i18n_build",
  "leptos_i18n_parser",
  "proc-macro2",
+ "serde",
  "serde_json",
  "tokio",
  "tower",
  "tower-http 0.7.1",
  "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

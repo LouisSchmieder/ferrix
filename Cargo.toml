@@ -36,8 +36,12 @@ bin-exe-name = "ferrix"
 lib-package = "ferrix-web"
 lib-features = ["hydrate"]
 lib-profile-release = "wasm-release"
+# Development builds would otherwise erase component types in the WASM only. Servers built with plain
+# `cargo`, as in `README.md`, then render other hydration markers than the islands expect.
+disable-erase-components = true
 output-name = "ferrix"
 # `ferrix-web` reads the assets from here, in `build.rs` and `src/assets.rs`.
 site-root = "target/site"
 site-pkg-dir = "pkg"
-style-file = "crates/ferrix-web/style/main.css"
+# Tailwind, in the version that `.github/actions/install-cargo-leptos` installs.
+tailwind-input-file = "crates/ferrix-web/style/main.css"

@@ -74,7 +74,7 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 
 ## Pages and assets
 
-- `ferrix-web` is built twice: with the feature `hydrate` as WASM for the browser, with `ssr` for the server. `cargo-leptos` builds the WASM, JavaScript and CSS; Clippy and tests use plain `cargo`.
+- `ferrix-web` is built twice: with the feature `hydrate` as WASM for the browser, with `ssr` for the server. `cargo-leptos` builds the WASM, JavaScript and CSS, the latter with Tailwind; Clippy and tests use plain `cargo`.
 - Release builds contain the assets, compressed with Brotli and gzip and uncompressed for other clients. The file names contain a hash of the content, so browsers keep them for a year. A release build without assets fails.
 - Other builds read the assets from `target/site` and work without them.
 - WASM and JavaScript together must stay within a budget, measured with Brotli. `scripts/check-budgets` defines it, and CI fails above it.
@@ -87,6 +87,7 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 - Theme and mode are kept in `localStorage`, so the choice applies to one browser.
 - A small inline script in the `<head>` applies them before the first paint. A later Content Security Policy has to allow this script.
 - Without JavaScript, the standard theme and the mode "system" apply.
+- Components use the design tokens in `crates/ferrix-web/style/main.css` through Tailwind classes such as `bg-panel`, never fixed colours, so that another theme is only another set of tokens. That file removes Tailwind's own palette.
 
 ## Design book
 

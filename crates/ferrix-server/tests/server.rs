@@ -346,7 +346,7 @@ fn the_start_page_shows_the_product_name_and_loads_an_island() {
         "text/html; charset=utf-8"
     );
     let page = response.text().expect("a page");
-    assert!(page.contains("<h1>Ferrix</h1>"), "{page}");
+    assert!(page.contains(">Ferrix</h1>"), "{page}");
     assert!(page.contains("<title>Ferrix</title>"), "{page}");
     assert!(page.contains("<leptos-island"), "{page}");
     // The script that starts the islands, which Leptos only sends if asked to.
@@ -363,6 +363,102 @@ fn the_start_page_shows_the_product_name_and_loads_an_island() {
         assert!(
             assets.iter().any(|path| path.ends_with(extension)),
             "{page}"
+        );
+    }
+}
+
+#[test]
+fn the_start_page_has_header_breadcrumb_and_the_switcher_of_theme_and_mode() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+
+    let page = server.get("/").text().expect("a page");
+
+    assert!(page.contains("<header"), "{page}");
+    assert!(page.contains("<nav aria-label=\"Breadcrumb\">"), "{page}");
+    assert!(
+        page.contains("<a href=\"/\" aria-current=\"page\""),
+        "{page}"
+    );
+    assert!(
+        page.contains("data-component=\"AppearanceSwitcher_"),
+        "{page}"
+    );
+    // Hidden until the island runs, because without JavaScript it would do nothing.
+    assert!(
+        page.contains("<div hidden class=\"flex items-center gap-4\"><label"),
+        "{page}"
+    );
+}
+
+#[test]
+fn the_stored_theme_and_mode_are_applied_before_the_stylesheet_loads() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+
+    let page = server.get("/").text().expect("a page");
+
+    let script = page
+        .find("<script>(function(){var root=document.documentElement;")
+        .expect("the script that applies theme and mode");
+    let stylesheet = page.find("rel=\"stylesheet\"").expect("the stylesheet");
+    assert!(script < stylesheet, "{page}");
+    assert!(
+        page.contains("localStorage.getItem(\"ferrix-theme\")"),
+        "{page}"
+    );
+    // Without JavaScript, nothing selects a theme or a mode.
+    assert!(page.contains("<html lang=\"en\">"), "{page}");
+}
+
+/// Every text of `en.json`, with its key.
+fn english_texts() -> Vec<(String, String)> {
+    fn collect(prefix: &str, value: &Value, texts: &mut Vec<(String, String)>) {
+        match value {
+            Value::String(text) => texts.push((prefix.to_owned(), text.clone())),
+            Value::Object(entries) => {
+                for (key, value) in entries {
+                    collect(&format!("{prefix}.{key}"), value, texts);
+                }
+            }
+            _ => panic!("unexpected value at {prefix}"),
+        }
+    }
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../ferrix-web/locales/en.json");
+    let english: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("en.json")).expect("JSON");
+    let mut texts = Vec::new();
+    for (key, value) in english.as_object().expect("an object") {
+        collect(key, value, &mut texts);
+    }
+    texts
+}
+
+/// Also covers attributes and the texts that islands get as props.
+#[cfg(debug_assertions)]
+#[test]
+fn the_start_page_shows_no_english_text_in_the_pseudo_language() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+
+    let english = start_page_in(&server, "en");
+    let pseudo = start_page_in(&server, "en-XA");
+
+    for (key, text) in english_texts() {
+        // As text, as an attribute and in the props of an island.
+        let shown = [
+            format!(">{text}<"),
+            format!("=\"{text}\""),
+            format!("&quot;{text}&quot;"),
+        ];
+        // Proves that the search finds the text where the page shows it.
+        assert!(
+            shown.iter().any(|shown| english.contains(shown)),
+            "{key} is not on the start page: {english}"
+        );
+        assert!(
+            !shown.iter().any(|shown| pseudo.contains(shown)),
+            "{key} is hard-coded: {pseudo}"
         );
     }
 }
@@ -388,10 +484,10 @@ fn the_pseudo_language_exists_only_in_development_builds() {
 
     if cfg!(debug_assertions) {
         assert!(page.contains("<html lang=\"en-XA\">"), "{page}");
-        assert!(page.contains("<h1>[Ƒéŕŕîẋ···]</h1>"), "{page}");
+        assert!(page.contains(">[Ƒéŕŕîẋ···]</h1>"), "{page}");
     } else {
         assert!(page.contains("<html lang=\"en\">"), "{page}");
-        assert!(page.contains("<h1>Ferrix</h1>"), "{page}");
+        assert!(page.contains(">Ferrix</h1>"), "{page}");
     }
 }
 
@@ -403,7 +499,7 @@ fn an_unknown_language_gets_english() {
     let page = start_page_in(&server, "de-DE, de;q=0.9");
 
     assert!(page.contains("<html lang=\"en\">"), "{page}");
-    assert!(page.contains("<h1>Ferrix</h1>"), "{page}");
+    assert!(page.contains(">Ferrix</h1>"), "{page}");
 }
 
 /// Holds with and without built assets, because the file never exists.
