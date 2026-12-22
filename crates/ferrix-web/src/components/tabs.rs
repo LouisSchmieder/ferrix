@@ -24,7 +24,7 @@ pub fn Tabs(
                         href=href
                         aria-current=current.then_some("page")
                         class=format!(
-                            "inline-flex h-9 items-center gap-2 border-b-2 px-3 no-underline {class}",
+                            "inline-flex h-9 items-center gap-2 border-b-2 px-3 no-underline focus-visible:-outline-offset-2 {class}",
                         )
                     >
                         {children()}
@@ -35,7 +35,8 @@ pub fn Tabs(
         .collect_view();
     view! {
         // Scrolls sideways when the tabs are wider than the screen, instead of the whole page. The
-        // list is as wide as the tabs, so that its line runs under all of them.
+        // list is as wide as the tabs, so that its line runs under all of them. A scrolling element
+        // clips what lies outside, so the focus ring of a tab lies inside it.
         <nav aria-label=label class="overflow-x-auto">
             <ul class="flex w-max min-w-full gap-1 border-b border-border">{tabs}</ul>
         </nav>
