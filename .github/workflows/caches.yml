@@ -1,7 +1,7 @@
 name: Caches
 
-# Stores the dependencies that the jobs of pull requests would otherwise compile. A pull request can read the caches of
-# `main`, but not those of other pull requests.
+# Stores the dependencies that the jobs of pull requests, and the deployment of the design book on `main`, would
+# otherwise compile. A pull request can read the caches of `main`, but not those of other pull requests.
 on:
   push:
     branches: [main]

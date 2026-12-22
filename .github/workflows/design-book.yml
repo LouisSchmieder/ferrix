@@ -10,10 +10,11 @@ on:
 permissions:
   contents: read
 
-# Without `cancel-in-progress`, so that a deployment is never stopped halfway. A newer run that waits
+# One group for every run, because all of them deploy to the same website. Without
+# `cancel-in-progress`, so that a running deployment is never stopped halfway; a newer run that waits
 # replaces an older one that waits.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: pages
 
 env:
   CARGO_TERM_COLOR: always
@@ -42,6 +43,8 @@ jobs:
   deploy:
     name: Deploy
     needs: build
+    # A manual run may start from any branch, but only `main` is published.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Only this job may publish the website.
