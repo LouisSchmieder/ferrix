@@ -35,7 +35,16 @@ pub(crate) const EXAMPLE_TO_ROOT: &str = "../..";
 
 /// Every component that has examples.
 pub fn components() -> Vec<Component> {
-    vec![button(), link(), icon(), badge()]
+    vec![
+        button(),
+        link(),
+        icon(),
+        badge(),
+        text_field(),
+        text_area(),
+        select(),
+        checkbox(),
+    ]
 }
 
 fn button() -> Component {
@@ -168,6 +177,353 @@ fn badge() -> Component {
                     view! {
                         <Badge variant=BadgeVariant::Neutral>"Draft"</Badge>
                         <Badge variant=BadgeVariant::Neutral>"12"</Badge>
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn text_field() -> Component {
+    Component {
+        name: "TextField",
+        slug: "text-field",
+        examples: vec![
+            Example {
+                slug: "empty",
+                title: "Empty",
+                view: || {
+                    view! {
+                        <TextField
+                            id="text-field-empty"
+                            name="email"
+                            label="Email"
+                            kind=TextFieldKind::Email
+                            autocomplete="email"
+                            help="We send the invitation to this address."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "filled",
+                title: "Filled",
+                view: || {
+                    view! {
+                        <TextField
+                            id="text-field-filled"
+                            name="email"
+                            label="Email"
+                            kind=TextFieldKind::Email
+                            autocomplete="email"
+                            value="ada@example.com"
+                            help="We send the invitation to this address."
+                        />
+                        <TextField
+                            id="text-field-password"
+                            name="password"
+                            label="Password"
+                            kind=TextFieldKind::Password
+                            autocomplete="current-password"
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "disabled",
+                title: "Disabled",
+                view: || {
+                    view! {
+                        <TextField
+                            id="text-field-disabled"
+                            name="email"
+                            label="Email"
+                            value="ada@example.com"
+                            help="Only an instance admin can change it."
+                            disabled=true
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "error",
+                title: "With an error",
+                view: || {
+                    view! {
+                        <TextField
+                            id="text-field-error"
+                            name="email"
+                            label="Email"
+                            kind=TextFieldKind::Email
+                            autocomplete="email"
+                            value="ada@"
+                            help="We send the invitation to this address."
+                            error="Enter an email address such as ada@example.com."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "in-form",
+                title: "In a form, with every kind of field",
+                view: || {
+                    view! {
+                        <form method="get">
+                            <TextField id="form-name" name="name" label="Name" autocomplete="name"/>
+                            <TextArea id="form-message" name="message" label="Message"/>
+                            <Select
+                                id="form-role"
+                                name="role"
+                                label="Role"
+                                options=roles()
+                            />
+                            <Checkbox id="form-notify" name="notify" label="Notify me"/>
+                            <Button submit=true>"Send"</Button>
+                        </form>
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn text_area() -> Component {
+    Component {
+        name: "TextArea",
+        slug: "text-area",
+        examples: vec![
+            Example {
+                slug: "empty",
+                title: "Empty",
+                view: || {
+                    view! {
+                        <TextArea
+                            id="text-area-empty"
+                            name="description"
+                            label="Description"
+                            help="Shown on the page of the project."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "filled",
+                title: "Filled",
+                view: || {
+                    view! {
+                        <TextArea
+                            id="text-area-filled"
+                            name="description"
+                            label="Description"
+                            value="Shows </textarea> in comments as text.\nDeployed on every merge."
+                            help="Shown on the page of the project."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "disabled",
+                title: "Disabled",
+                view: || {
+                    view! {
+                        <TextArea
+                            id="text-area-disabled"
+                            name="description"
+                            label="Description"
+                            value="The backend of the shop."
+                            help="Only maintainers can change it."
+                            disabled=true
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "error",
+                title: "With an error",
+                view: || {
+                    view! {
+                        <TextArea
+                            id="text-area-error"
+                            name="description"
+                            label="Description"
+                            value="The backend of the shop, with far too many words."
+                            help="Shown on the page of the project."
+                            error="Shorten the description to 20 characters."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+/// The choices of the examples of a select, the first one empty.
+fn roles() -> Vec<SelectOption> {
+    vec![
+        SelectOption::new("", "Choose a role"),
+        SelectOption::new("reader", "Reader"),
+        SelectOption::new("developer", "Developer"),
+        SelectOption::new("maintainer", "Maintainer"),
+    ]
+}
+
+fn select() -> Component {
+    Component {
+        name: "Select",
+        slug: "select",
+        examples: vec![
+            Example {
+                slug: "empty",
+                title: "Empty",
+                view: || {
+                    view! {
+                        <Select
+                            id="select-empty"
+                            name="role"
+                            label="Role"
+                            options=roles()
+                            help="Decides what the member may do."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "filled",
+                title: "Filled",
+                view: || {
+                    view! {
+                        <Select
+                            id="select-filled"
+                            name="role"
+                            label="Role"
+                            options=roles()
+                            value="developer"
+                            help="Decides what the member may do."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "disabled",
+                title: "Disabled",
+                view: || {
+                    view! {
+                        <Select
+                            id="select-disabled"
+                            name="role"
+                            label="Role"
+                            options=roles()
+                            value="maintainer"
+                            help="Members cannot change their own role."
+                            disabled=true
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "error",
+                title: "With an error",
+                view: || {
+                    view! {
+                        <Select
+                            id="select-error"
+                            name="role"
+                            label="Role"
+                            options=roles()
+                            help="Decides what the member may do."
+                            error="Choose a role for the new member."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn checkbox() -> Component {
+    Component {
+        name: "Checkbox",
+        slug: "checkbox",
+        examples: vec![
+            Example {
+                slug: "empty",
+                title: "Empty",
+                view: || {
+                    view! {
+                        <Checkbox
+                            id="checkbox-empty"
+                            name="notify"
+                            label="Notify me about new merge requests"
+                            help="By email, at most once a day."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "filled",
+                title: "Checked",
+                view: || {
+                    view! {
+                        <Checkbox
+                            id="checkbox-filled"
+                            name="notify"
+                            label="Notify me about new merge requests"
+                            help="By email, at most once a day."
+                            checked=true
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "disabled",
+                title: "Disabled",
+                view: || {
+                    view! {
+                        <Checkbox
+                            id="checkbox-disabled"
+                            name="notify"
+                            label="Notify me about new merge requests"
+                            help="Your instance admin turned email off."
+                            disabled=true
+                        />
+                        <Checkbox
+                            id="checkbox-disabled-checked"
+                            name="mentions"
+                            label="Notify me when someone mentions me"
+                            checked=true
+                            disabled=true
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "error",
+                title: "With an error",
+                view: || {
+                    view! {
+                        <Checkbox
+                            id="checkbox-error"
+                            name="terms"
+                            label="I accept the terms of use"
+                            error="Accept the terms of use to continue."
+                        />
                     }
                     .into_any()
                 },

@@ -5,11 +5,13 @@
 
 mod badge;
 mod button;
+mod form;
 mod icon;
 mod link;
 
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonVariant};
+pub use form::{Checkbox, Select, SelectOption, TextArea, TextField, TextFieldKind};
 pub use icon::{Icon, IconName};
 pub use link::{Link, LinkVariant};
 
