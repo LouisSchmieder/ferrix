@@ -9,7 +9,7 @@ use leptos_i18n_build::{Config, ParseOptions, TranslationsInfos};
 use serde_json::Value;
 
 /// The language whose file defines the keys. The other languages follow it.
-const DEFAULT: &str = "en";
+const ENGLISH: &str = "en";
 /// Generated from the English texts, so that untranslated and cut-off texts stand out.
 const PSEUDO: &str = "en-XA";
 /// The only exception to the workspace lints, for code that we do not write: the generated module
@@ -22,11 +22,11 @@ const GENERATED_CODE_LINTS: &str = "#![allow(dead_code, unused_imports, clippy::
 /// about which `leptos_i18n_build` only warns.
 pub fn generate(locales: &Path, out: &Path, pseudo: bool) -> Result<(), Box<dyn Error>> {
     // A copy, so that the pseudo-language never lands among the translation files.
-    let copy = out.join("locales");
-    if copy.exists() {
-        fs::remove_dir_all(&copy)?;
+    let staged = out.join("locales");
+    if staged.exists() {
+        fs::remove_dir_all(&staged)?;
     }
-    fs::create_dir_all(&copy)?;
+    fs::create_dir_all(&staged)?;
     let mut languages = Vec::new();
     for entry in fs::read_dir(locales)? {
         let path = entry?.path();
@@ -37,26 +37,26 @@ pub fn generate(locales: &Path, out: &Path, pseudo: bool) -> Result<(), Box<dyn 
             .extension()
             .is_some_and(|extension| extension == "json")
         {
-            fs::copy(&path, copy.join(name))?;
+            fs::copy(&path, staged.join(name))?;
             languages.push(language.to_string_lossy().into_owned());
         }
     }
     if pseudo {
-        let english = fs::read_to_string(locales.join(format!("{DEFAULT}.json")))?;
+        let english = fs::read_to_string(locales.join(format!("{ENGLISH}.json")))?;
         let texts = pseudo_value(serde_json::from_str(&english)?)?;
         fs::write(
-            copy.join(format!("{PSEUDO}.json")),
+            staged.join(format!("{PSEUDO}.json")),
             serde_json::to_string_pretty(&texts)?,
         )?;
         languages.push(PSEUDO.to_owned());
     }
-    languages.retain(|language| language != DEFAULT);
+    languages.retain(|language| language != ENGLISH);
     languages.sort();
 
     let config = || -> Result<Config, Box<dyn Error>> {
-        Ok(Config::new(DEFAULT)?
+        Ok(Config::new(ENGLISH)?
             .add_locales(&languages)?
-            .locales_path(copy.to_string_lossy().into_owned())
+            .locales_path(staged.to_string_lossy().into_owned())
             // For `td_string!`, which renders a text as a string.
             .parse_options(ParseOptions::default().interpolate_display(true)))
     };

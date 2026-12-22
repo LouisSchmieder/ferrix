@@ -50,13 +50,33 @@ fn the_pseudo_language_changes_every_letter_and_keeps_placeholders_and_component
 
 #[test]
 fn without_the_pseudo_language_only_the_translation_files_are_used() {
-    let (locales, out) = directories("no-pseudo", &[("en.json", r#"{ "title": "Ferrix" }"#)]);
+    let (locales, out) = directories(
+        "no-pseudo",
+        &[
+            ("en.json", r#"{ "title": "Ferrix" }"#),
+            ("README.md", "Not a language"),
+        ],
+    );
 
     translations::generate(&locales, &out, false).expect("generated code");
 
     assert!(!out.join("locales/en-XA.json").exists());
     let module = fs::read_to_string(out.join("i18n/mod.rs")).expect("the module");
     assert!(!module.contains("en_XA"), "{module}");
+    assert!(!module.contains("README"), "{module}");
+}
+
+#[test]
+fn the_pseudo_language_rejects_texts_that_it_cannot_change() {
+    // A range, whose conditions must not be changed like a text.
+    let english = r#"{ "commits": [["No commits", 0], ["{{ count }} commits", "_"]] }"#;
+    let (locales, out) = directories("range", &[("en.json", english)]);
+
+    let error = translations::generate(&locales, &out, true)
+        .expect_err("an error")
+        .to_string();
+
+    assert!(error.contains("pseudo-language"), "{error}");
 }
 
 #[test]

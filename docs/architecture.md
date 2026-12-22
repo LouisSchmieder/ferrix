@@ -220,7 +220,8 @@ The translation files are in `crates/ferrix-web/locales`, one per language, and 
 
 - Each file is a language, without a list in the code. A key that the code uses but `en.json` lacks does not compile, and the build fails if another file lacks a key of `en.json` or has one more.
 - Builds with the profile `dev` or `test` add the pseudo-language `en-XA`, generated from `en.json`: it accents every letter, brackets each text and makes it about 40 % longer, so hard-coded, assembled and cut-off texts stand out. Release builds never contain it. It is selected with the header `Accept-Language: en-XA`.
-- Pages pick the language from `Accept-Language` and fall back to English.
+- Pages pick the language from `Accept-Language`, by its weights, and fall back to English.
+- Only `en.json` is committed, so English is the only language in release builds.
 
 ## Untrusted input
 
