@@ -1,5 +1,6 @@
 // In the pseudo-language `en-XA`, every text is bracketed: `[Ƒéŕŕîẋ···]`. A text without brackets did
 // not come from a translation file. Development builds of the server contain the pseudo-language.
+// A new page goes into `PAGES`.
 
 import { expect, test } from "@playwright/test";
 
@@ -29,9 +30,25 @@ for (const { name, address } of PAGES) {
           found.push({ text: node.textContent, inIsland: inIsland(parent) });
         }
       }
-      for (const attribute of ["aria-label", "title", "alt", "placeholder"]) {
+      const attributes = [
+        "aria-label",
+        "aria-description",
+        "aria-roledescription",
+        "aria-valuetext",
+        "title",
+        "alt",
+        "placeholder",
+      ];
+      for (const attribute of attributes) {
         for (const element of document.body.querySelectorAll(`[${attribute}]`)) {
           found.push({ text: element.getAttribute(attribute) ?? "", inIsland: inIsland(element) });
+        }
+      }
+      // The labels of buttons that are inputs; other inputs hold what the user typed.
+      const buttons = 'button[value], input[type="button"], input[type="submit"], input[type="reset"]';
+      for (const element of document.body.querySelectorAll<HTMLButtonElement | HTMLInputElement>(buttons)) {
+        if (element.value.trim()) {
+          found.push({ text: element.value, inIsland: inIsland(element) });
         }
       }
       return found;

@@ -167,12 +167,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: tests/browser/package-lock.json
       - working-directory: tests/browser
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
+          npm ci --ignore-scripts
+          npx playwright install --with-deps --only-shell chromium
           npm run typecheck
           npm test
       - if: failure()

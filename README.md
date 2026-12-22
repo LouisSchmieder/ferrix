@@ -176,11 +176,13 @@ Then, with the PostgreSQL from above:
 
 ```sh
 cd tests/browser
-npm ci
-npx playwright install chromium
+npm ci --ignore-scripts
+npx playwright install --only-shell chromium
 npm run typecheck
 npm test
 ```
+
+`scripts/check` does not cover `tests/browser`, so that Node stays optional; only CI runs the type check and the tests.
 
 The tests start the server on port 3100 and serve the design book on port 3101 below `/ferrix/`, as GitHub Pages does. Outside CI they use a server that already listens there, so stop it after a new build. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results`; `npx playwright show-trace <file>` opens one.
 

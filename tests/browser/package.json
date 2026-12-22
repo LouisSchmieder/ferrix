@@ -3,6 +3,9 @@
   "private": true,
   "description": "Tests of the UI in a real browser, against the server and the design book",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "test": "playwright test",
     "typecheck": "tsc --noEmit"

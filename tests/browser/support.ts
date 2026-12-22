@@ -24,7 +24,10 @@ export async function storeAppearance(page: Page, theme: Theme, mode: Mode): Pro
   );
 }
 
-/** Waits until the islands run: the theme and mode switcher is hidden until then. */
+/**
+ * Waits until the islands run: the theme and mode switcher in the header is hidden until then.
+ * Only the header, because examples and pages can contain controls of their own.
+ */
 export async function waitForIslands(page: Page): Promise<void> {
-  await expect(page.getByRole("combobox").first()).toBeVisible();
+  await expect(page.locator("header").getByRole("combobox").first()).toBeVisible();
 }
