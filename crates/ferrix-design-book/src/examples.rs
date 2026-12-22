@@ -561,6 +561,8 @@ fn dropdown_menu() -> Component {
     }
 }
 
+// Wider than a phone, so that the bar scrolls sideways there. Because it scrolls, the focus ring of
+// a tab sits inside the tab: the bar would cut off a ring around it.
 fn tabs() -> Component {
     Component {
         name: "Tabs",

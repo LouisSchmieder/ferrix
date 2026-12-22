@@ -32,9 +32,12 @@ test("the focus ring of every tab is shown whole", async ({ page }) => {
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
     await expect(link).toBeFocused();
-    // The box of the outline, which the navigation must not clip; it scrolls sideways.
+    // The box of the focus ring, which the navigation must not clip; it scrolls sideways.
     const clipped = await link.evaluate((element) => {
       const style = getComputedStyle(element);
+      if (style.outlineStyle === "none" || parseFloat(style.outlineWidth) <= 0) {
+        return "no focus ring";
+      }
       const outside = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
       const ring = element.getBoundingClientRect();
       const frame = element.closest("nav")?.getBoundingClientRect();
