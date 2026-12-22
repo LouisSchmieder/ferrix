@@ -146,6 +146,40 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: ./.github/actions/restore-dependencies
+        with:
+          name: browser
+      - uses: ./.github/actions/install-cargo-leptos
+      - run: docker compose up --detach --wait
+      - run: scripts/build-design-book
+      # Afterwards, because both write the assets to `target/site`. A development build, because only
+      # those contain the pseudo-language.
+      - run: cargo leptos build
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - working-directory: tests/browser
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps --only-shell chromium
+          npm run typecheck
+          npm test
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-results
+          path: tests/browser/test-results
+          retention-days: 14
+
   workflows:
     name: Workflows
     runs-on: ubuntu-24.04
