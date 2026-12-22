@@ -25,13 +25,10 @@ fn by_preference(header: &str) -> Vec<&str> {
     let mut languages: Vec<(&str, f32)> = header
         .split(',')
         .filter_map(|entry| {
-            let (language, weight) = entry.split_once(';').unwrap_or((entry, ""));
-            let weight = weight
-                .trim()
-                .strip_prefix("q=")
-                .map_or(Ok(1.0), str::parse)
-                .ok()?;
-            (weight > 0.0).then_some((language.trim(), weight))
+            let mut parts = entry.split(';');
+            let language = parts.next()?.trim();
+            let weight = weight(parts)?;
+            (!language.is_empty() && weight > 0.0).then_some((language, weight))
         })
         .collect();
     // Stable, so that languages of the same weight keep their order.
@@ -40,4 +37,44 @@ fn by_preference(header: &str) -> Vec<&str> {
         .into_iter()
         .map(|(language, _)| language)
         .collect()
+}
+
+/// The value of the parameter `q`, 1 without one, or `None` if it is no number.
+fn weight<'a>(parameters: impl Iterator<Item = &'a str>) -> Option<f32> {
+    for parameter in parameters {
+        let (name, value) = parameter.split_once('=').unwrap_or((parameter, ""));
+        if name.trim().eq_ignore_ascii_case("q") {
+            return value.trim().parse().ok();
+        }
+    }
+    Some(1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::by_preference;
+
+    #[test]
+    fn languages_are_sorted_by_weight_which_is_1_without_one() {
+        assert_eq!(by_preference("de;q=0.5, en, fr;q=0.9"), ["en", "fr", "de"]);
+        assert_eq!(by_preference("de, en"), ["de", "en"]);
+    }
+
+    #[test]
+    fn languages_that_the_client_refuses_are_left_out() {
+        assert_eq!(by_preference("en-XA;q=0, en;q=0.1"), ["en"]);
+        assert_eq!(by_preference("en-XA;q=high, en;q=0.1"), ["en"]);
+    }
+
+    #[test]
+    fn the_weight_is_found_in_every_spelling() {
+        assert_eq!(by_preference("de;Q=0, en;q=0.1"), ["en"]);
+        assert_eq!(by_preference("de; q = 0, en;q=0.1"), ["en"]);
+        assert_eq!(by_preference("de;level=1;q=0, en;q=0.1"), ["en"]);
+    }
+
+    #[test]
+    fn an_empty_header_names_no_language() {
+        assert!(by_preference("").is_empty());
+    }
 }
