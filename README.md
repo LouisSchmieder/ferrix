@@ -167,7 +167,7 @@ scripts/check-budgets
 
 ### Browser tests
 
-CI tests the UI in Chromium with [Playwright](https://playwright.dev/): [axe](https://github.com/dequelabs/axe-core) checks every example of the design book against WCAG 2.2 AA in each theme, in light and dark, and further tests cover the first paint, the keyboard and the pseudo-language. They need [Node.js](https://nodejs.org/) 24 or newer, which Ferrix itself does not, the design book and a development build of the server with its assets, in this order because both write to `target/site`:
+Ferrix supports the current Chrome, Firefox and Safari ([ADR-0015](docs/adr/0015-current-browsers-only.md)), so CI tests the UI in their engines Chromium, Firefox and WebKit with [Playwright](https://playwright.dev/): [axe](https://github.com/dequelabs/axe-core) checks every example of the design book against WCAG 2.2 AA in each theme, in light and dark, and further tests cover the first paint, the keyboard and the pseudo-language. They need [Node.js](https://nodejs.org/) 24 or newer, which Ferrix itself does not, the design book and a development build of the server with its assets, in this order because both write to `target/site`:
 
 ```sh
 scripts/build-design-book
@@ -179,14 +179,33 @@ Then, with the PostgreSQL from above:
 ```sh
 cd tests/browser
 npm ci --ignore-scripts
-npx playwright install --only-shell chromium
+npx playwright install --only-shell chromium firefox webkit
 npm run typecheck
 npm test
 ```
 
+`npm test` runs every test in all three browsers. To run them in one, install and name only that one:
+
+```sh
+npx playwright install --only-shell chromium
+npm test -- --project chromium
+```
+
+The browsers are `chromium`, `firefox` and `webkit`, in both commands. On Linux, the browsers, WebKit and Firefox in particular, need system libraries that `npx playwright install-deps` installs on Debian and Ubuntu; on other distributions, run the browsers in the [Playwright container](https://playwright.dev/docs/docker) and connect the tests to it with `PW_TEST_CONNECT_WS_ENDPOINT`:
+
+```sh
+docker run --detach --rm --name playwright --init --network host --ipc host \
+  mcr.microsoft.com/playwright:v1.66.1-noble \
+  npx -y playwright@1.66.1 run-server --port 3199 --host 127.0.0.1
+PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3199/ npm test
+docker stop playwright
+```
+
+Both version numbers must match `@playwright/test` in `package.json`. Podman limits the number of processes in a container, which crashes the browsers; add `--pids-limit -1` there.
+
 `scripts/check` does not cover `tests/browser`, so that Node stays optional; only CI runs the type check and the tests.
 
-The tests start the server on port 3100 and serve the design book on port 3101 below `/ferrix/`, as GitHub Pages does. Outside CI they use a server that already listens there, so stop it after a new build. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results`; `npx playwright show-trace <file>` opens one.
+The tests start the server on port 3100 and serve the design book on port 3101 below `/ferrix/`, as GitHub Pages does. Outside CI they use a server that already listens there, so stop it after a new build. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results-<browser>`; `npx playwright show-trace <file>` opens one.
 
 ### Database queries
 

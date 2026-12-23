@@ -12,7 +12,7 @@ type Text = { text: string; inIsland: boolean };
 
 const PAGES = [{ name: "the start page", address: SERVER }];
 
-// Chromium sends it as `Accept-Language`.
+// The browser sends it as `Accept-Language`.
 test.use({ locale: "en-XA" });
 
 for (const { name, address } of PAGES) {

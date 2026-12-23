@@ -1,5 +1,6 @@
 // Starts the server and a web server for the design book, both built beforehand as described under
-// "Browser tests" in `README.md`, and runs the tests in Chromium.
+// "Browser tests" in `README.md`, and runs the tests in Chromium, Firefox and WebKit, the engines of the
+// supported browsers (ADR-0015). `--project chromium` runs them in one browser.
 
 import { defineConfig, devices } from "@playwright/test";
 
@@ -14,9 +15,13 @@ export default defineConfig({
   retries: 0,
   reporter: ci ? [["github"], ["list"]] : "list",
   use: {
-    ...devices["Desktop Chrome"],
     trace: "retain-on-failure",
   },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
   webServer: [
     {
       command: SERVER_BINARY,

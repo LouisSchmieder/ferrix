@@ -32,9 +32,9 @@ test("the dialog opens on cancel and closes with Escape back to its button", asy
   await expect(trigger).toBeFocused();
 });
 
-// The modal dialog makes the rest of the page inert. After its last button, Chromium lets Tab leave
-// the page for the controls of the browser, as the HTML standard allows, where the document shows
-// the focus on `<body>`; the next Tab comes back to the dialog.
+// The modal dialog makes the rest of the page inert. After its last button, a browser such as Chromium
+// may let Tab leave the page for its own controls, as the HTML standard allows, where the document
+// shows the focus on `<body>`; the next Tab comes back to the dialog.
 test("the focus stays inside the open dialog", async ({ page }) => {
   await openExample(page);
   await page.getByRole("button", { name: "Delete project" }).focus();
