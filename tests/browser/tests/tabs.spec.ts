@@ -67,8 +67,8 @@ test("the focus ring of every tab is shown whole", async ({ page }) => {
 function fades(bar: Locator): Promise<{ start: number; end: number }> {
   // Read from the mask itself, so that a bar without it fails: all three engines give it as
   // `linear-gradient(to right, rgba(0, 0, 0, 0), rgb(0, 0, 0) <start>px, rgb(0, 0, 0)
-  // calc(100% - <end>px), rgba(0, 0, 0, 0))`, with `100%` for an end of 0. A scroll timeline moves its edges, so they follow a
-  // scroll only in the next frame: the tests poll.
+  // calc(100% - <end>px), rgba(0, 0, 0, 0))`, with `100%` for an end of 0. A scroll timeline
+  // moves its edges, so they follow a scroll only in the next frame: the tests poll.
   return bar.evaluate((element) => {
     const mask = getComputedStyle(element).maskImage;
     const start = /rgb\(0, 0, 0\) ([\d.]+)px/.exec(mask)?.[1];
@@ -137,6 +137,41 @@ test.describe("on a phone", () => {
     const { inside, clear } = await position(bar);
     expect(inside, "the current tab is inside the bar").toBe(true);
     expect(clear, "the distance to the nearer edge, which fades over 24px").toBeGreaterThanOrEqual(24);
+  });
+
+  test("a current tab that is visible but under the faded end is scrolled clear of it", async ({
+    browser,
+  }) => {
+    const address = `${DESIGN_BOOK}tabs/middle-current/`;
+    // The tabs are as wide as their font, which differs between engines, so the width of the
+    // window that puts the right edge of the current tab 12px inside the bar is measured without
+    // JavaScript, which would scroll the bar.
+    const still = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 360, height: 740 },
+    });
+    const measured = await still.newPage();
+    await measured.goto(address);
+    const beyond = await tabBar(measured).evaluate((element) => {
+      const tab = element.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      return tab === undefined ? NaN : tab.right - element.getBoundingClientRect().right;
+    });
+    const width = Math.ceil(360 + beyond + 12);
+    await measured.setViewportSize({ width, height: 740 });
+    const before = await position(tabBar(measured));
+    await still.close();
+    expect(before.atStart, "without JavaScript, the bar is not scrolled").toBe(true);
+    expect(before.atEnd, "tabs are hidden beyond the end").toBe(false);
+    expect(before.inside, "the current tab is visible").toBe(true);
+    expect(before.clear, "and under the faded end").toBeLessThan(24);
+
+    const running = await browser.newContext({ viewport: { width, height: 740 } });
+    const page = await running.newPage();
+    await page.goto(address);
+    const after = await position(tabBar(page));
+    await running.close();
+    expect(after.inside, "the current tab is inside the bar").toBe(true);
+    expect(after.clear, "the distance to the nearer edge").toBeGreaterThanOrEqual(24);
   });
 
   test("both ends fade while tabs are hidden beyond both", async ({ page }) => {
