@@ -35,7 +35,7 @@ function freePort(): Promise<number> {
  * run sets these variables itself; they are not meant to be set by hand.
  */
 async function port(name: string): Promise<number> {
-  process.env[name] ??= String(await freePort());
+  process.env[name] ||= String(await freePort());
   const value = Number(process.env[name]);
   if (!Number.isInteger(value) || value < 1 || value > 65535) {
     throw new Error(`${name} is ${process.env[name]}, which is no port`);
