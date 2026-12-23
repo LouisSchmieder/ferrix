@@ -136,14 +136,8 @@ impl Database {
 
     /// Takes a connection whose use has no time limit.
     pub(crate) async fn lease(&self) -> Result<Lease, sqlx::Error> {
-        let connection = self.pool.acquire().await.inspect_err(|error| {
-            // Other errors of a new connection, such as a wrong password, carry their cause.
-            if matches!(error, sqlx::Error::PoolTimedOut) {
-                self.find_cause();
-            }
-        })?;
         Ok(Lease {
-            connection,
+            connection: self.pool.acquire().await?,
             finished: false,
             test_timeout: self.settings.test_timeout,
         })
@@ -167,8 +161,8 @@ impl Database {
                 Err(cause) => warn!(%cause, "cannot connect to the database"),
                 Ok(()) => warn!(
                     max_connections,
-                    "the database accepts connections, but no connection of the pool became free \
-                     in time"
+                    "the database accepts connections now, but no connection came from the pool in \
+                     time"
                 ),
             }
             drop(probe);

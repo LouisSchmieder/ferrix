@@ -265,7 +265,7 @@ async fn a_query_ends_and_the_pool_recovers_if_the_database_refuses_connections(
 }
 
 const NO_CONNECTION: &str = "cannot connect to the database";
-const NO_FREE_CONNECTION: &str = "no connection of the pool became free in time";
+const NO_FREE_CONNECTION: &str = "no connection came from the pool in time";
 
 #[tokio::test]
 async fn the_log_names_the_cause_while_the_database_refuses_connections() {
@@ -361,6 +361,47 @@ async fn queries_that_fail_together_try_a_single_connection_outside_the_pool() {
         "{}",
         logs.text()
     );
+}
+
+#[tokio::test]
+async fn the_cause_is_logged_again_in_a_later_outage() {
+    let (logs, _guard) = Logs::capture();
+    let (_test_database, mut proxy, database) = behind_proxy(settings()).await;
+    database.query(answer).await.expect("an answer");
+
+    for outage in 1..=2 {
+        proxy.refuse().await;
+        database
+            .query(answer)
+            .await
+            .expect_err("the database is gone");
+        timeout(TIMEOUT, async {
+            while logs.text().matches("Connection refused").count() < outage {
+                sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("no cause for outage {outage}: {}", logs.text()));
+        proxy.accept_again().await;
+        recovery(&database).await;
+    }
+}
+
+#[tokio::test]
+async fn a_slow_query_does_not_look_for_a_cause() {
+    let (logs, _guard) = Logs::capture();
+    let (_test_database, _proxy, database) = behind_proxy(settings()).await;
+
+    database
+        .query(async |connection| sqlx::query("SELECT pg_sleep(2)").execute(connection).await)
+        .await
+        .expect_err("the query takes longer than its limit");
+    // A connection outside the pool would have answered by now.
+    sleep(Duration::from_millis(1000)).await;
+
+    let text = logs.text();
+    assert!(!text.contains(NO_CONNECTION), "{text}");
+    assert!(!text.contains(NO_FREE_CONNECTION), "{text}");
 }
 
 #[tokio::test]
