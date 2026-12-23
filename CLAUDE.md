@@ -6,7 +6,7 @@ The project language is English: code, comments, docs, issues, branches, commits
 
 ## Before every commit
 
-`scripts/check` must pass. It runs the checks that the changes on the branch affect; CI runs all of them, as does `scripts/check --all`.
+`scripts/check` must pass. It runs the checks that the changes on the branch affect; CI follows the same rule and adds checks that run only there. `scripts/check --all` runs every local check.
 
 It needs `git`, `jq` and a running PostgreSQL, and for changes to `.github/workflows/` also `gh`, logged in, and `yq` in the version pinned in `.github/actions/install-yq/action.yml`. If the database is missing, start it with `docker compose up --detach --wait`; report checks you could not run.
 

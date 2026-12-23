@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 # Runs the checks that the changes on this branch affect, including uncommitted and new files.
-# `--all` runs every check. Prints the output of failed checks only. CI always checks everything.
+# `--all` runs every check. Prints the output of failed checks only.
+# `--affected` runs nothing. It prints the jobs that `.github/workflows/pull-request.yml` has to run for
+# the changes, one per line, so that CI and developers follow the same rule. With `--all`, it prints every job.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 all=no
-case "${1-}" in
-  '') ;;
-  --all) all=yes ;;
-  *) echo "usage: scripts/check [--all]" >&2; exit 2 ;;
-esac
+list=no
+for argument in "$@"; do
+  case "$argument" in
+    --all) all=yes ;;
+    --affected) list=yes ;;
+    *) echo "usage: scripts/check [--affected] [--all]" >&2; exit 2 ;;
+  esac
+done
 
 logs="$(mktemp -d)" || exit 1
 database=''
@@ -30,17 +35,19 @@ git ls-files -z --others --exclude-standard | tr '\0' '\n' >>"$logs/files" || ex
 changed() { [[ "$all" = yes ]] || grep -qE "$1" "$logs/files"; }
 
 # Every package with a changed file, then whatever depends on one of them, also through
-# dev-dependencies. The output is empty if no package is affected.
+# dev-dependencies. The output is empty if no package is affected. Files whose path matches the
+# extended regular expression, if one is given, do not count.
 affected_packages() {
+  local ignored="${1-}"
   cargo metadata --format-version 1 --no-deps >"$logs/metadata" || return 1
-  jq --raw-output --rawfile files "$logs/files" '
+  jq --raw-output --rawfile files "$logs/files" --arg ignored "$ignored" '
     .workspace_root as $root
     | [.packages[] | {
         name,
         directory: (.manifest_path | ltrimstr($root + "/") | rtrimstr("Cargo.toml")),
         uses: [.dependencies[] | select(.path) | .name]
       }] as $packages
-    | ($files | split("\n")) as $files
+    | ($files | split("\n") | map(select($ignored == "" or (test($ignored) | not)))) as $files
     | def dependents: . as $known
         | ($known + [$packages[] | select(any(.uses[]; IN($known[]))) | .name] | unique)
         | if . == $known then . else dependents end;
@@ -101,20 +108,66 @@ run() {
   fi
 }
 
-packages=()
 # These files affect every package. `scripts/check` is one of them to show that it works itself.
-if changed '^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.?clippy\.toml|compose\.yaml|\.sqlx/.*|\.(cargo|config)/.*|scripts/check)$'; then
+every_package_changed() {
+  changed '^(Cargo\.(toml|lock)|rust-toolchain\.toml|\.?clippy\.toml|compose\.yaml|\.sqlx/.*|\.(cargo|config)/.*|scripts/check)$'
+}
+format_affected() { changed '\.rs$|^(Cargo|rust-toolchain|\.?rustfmt)\.toml$'; }
+silenced_lints_affected() { changed '^crates/[^/]+/src/|^scripts/check-silenced-lints$'; }
+workflows_affected() { changed '^\.github/(workflows|actions)/'; }
+required_checks_affected() { changed '^\.github/workflows/|^scripts/check-required-checks$'; }
+dependencies_affected() { changed '(^|/)Cargo\.toml$|^Cargo\.lock$|^deny\.toml$'; }
+wasm_affected() { [[ " ${packages[*]} " =~ \ (--workspace|ferrix-types|ferrix-web)\  ]]; }
+
+packages=()
+if every_package_changed; then
   packages=(--workspace)
 else
   names="$(affected_packages)" || exit 1
   for name in $names; do packages+=(--package "$name"); done
 fi
 
-changed '\.rs$|^(Cargo|rust-toolchain|\.?rustfmt)\.toml$' && run 'format' cargo fmt --check
-changed '^crates/[^/]+/src/|^scripts/check-silenced-lints$' && run 'silenced lints' scripts/check-silenced-lints
-changed '^\.github/(workflows|actions)/' && run 'workflows' check_workflows
-changed '^\.github/workflows/|^scripts/check-required-checks$' && run 'required checks' scripts/check-required-checks
-changed '(^|/)Cargo\.toml$|^Cargo\.lock$|^deny\.toml$' && run 'dependencies' cargo deny --locked check
+# Prints the affected jobs. "browser" stands for the design book and the browser tests, which need each other.
+print_jobs() {
+  # What decides how CI runs affects every job.
+  changed '^\.github/(workflows|actions)/|^(scripts/check|rust-toolchain\.toml|Cargo\.lock)$' && all=yes
+  if [[ "$all" = yes ]]; then
+    printf '%s\n' lints tests wasm budgets browser
+    return
+  fi
+  # The packages whose programs may have changed: files in `tests` are not part of them.
+  local built
+  if every_package_changed; then
+    built='ferrix-server ferrix-design-book'
+  else
+    built="$(affected_packages '^crates/[^/]+/tests/')" || return 1
+    built="${built//$'\n'/ }"
+  fi
+  if ((${#packages[@]})) || format_affected || silenced_lints_affected || workflows_affected ||
+    required_checks_affected || dependencies_affected || queries_changed; then
+    echo lints
+  fi
+  ((${#packages[@]})) && echo tests
+  wasm_affected && echo wasm
+  # The job also runs the tests of `ferrix-server`.
+  if [[ " $built " = *' ferrix-server '* ]] || changed '^(scripts/check-budgets$|crates/ferrix-server/tests/)'; then
+    echo budgets
+  fi
+  if [[ " $built " =~ \ (ferrix-server|ferrix-design-book)\  ]] || changed '^(scripts/build-design-book$|tests/browser/)'; then
+    echo browser
+  fi
+  return 0
+}
+if [[ "$list" = yes ]]; then
+  print_jobs
+  exit
+fi
+
+format_affected && run 'format' cargo fmt --check
+silenced_lints_affected && run 'silenced lints' scripts/check-silenced-lints
+workflows_affected && run 'workflows' check_workflows
+required_checks_affected && run 'required checks' scripts/check-required-checks
+dependencies_affected && run 'dependencies' cargo deny --locked check
 if ((${#packages[@]})); then
   echo "packages: ${packages[*]}"
   run 'clippy' cargo clippy "${packages[@]}" --all-targets -- -D warnings
@@ -122,7 +175,7 @@ if ((${#packages[@]})); then
   run 'tests' cargo nextest run --no-tests=pass "${packages[@]}"
   # nextest does not run doc tests. The whole workspace, because Cargo rejects a package without a library.
   run 'doc tests' cargo test --workspace --doc
-  if [[ " ${packages[*]} " =~ \ (--workspace|ferrix-types|ferrix-web)\  ]]; then
+  if wasm_affected; then
     run 'WASM build' cargo build --package ferrix-types --package ferrix-web \
       --features ferrix-web/hydrate --target wasm32-unknown-unknown
   fi
