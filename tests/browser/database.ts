@@ -5,8 +5,8 @@
 // worktrees with different migrations then never share a schema, and the development database is
 // never touched. As with the ports in `addresses.ts`, the first process that loads this module
 // creates the database and puts its address into its environment; the workers inherit it. That
-// happens for every run that starts the server, also one that only lists the tests or only tests
-// the design book.
+// happens for every run that does not test a running server (`FERRIX_TEST_SERVER`), also one that
+// only lists the tests or only tests the design book.
 //
 // The database lives on the PostgreSQL that `FERRIX_TEST_DATABASE_URL` points to, as for the Rust
 // tests, by default the one from `compose.yaml`. Creating and dropping it needs `sqlx-cli`, as
