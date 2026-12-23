@@ -136,7 +136,7 @@ Before a commit, this runs the checks that the changes on your branch affect, wi
 scripts/check
 ```
 
-It compares with `origin/main` and needs [jq](https://jqlang.org/). `scripts/check --all` runs everything that CI requires. The checks can also be run one by one. Formatting and lints:
+It compares with `origin/main` and needs [jq](https://jqlang.org/). `scripts/check --all` runs every check. CI uses the same rule: `scripts/check --affected` prints the jobs of the pull request workflow that the changes affect, and the others are skipped. Changes to the workflows, the actions, `scripts/check`, the toolchain or `Cargo.lock` run every job, and so does a daily run on `main`, until it has passed for the latest commit. The checks can also be run one by one. Formatting and lints:
 
 ```sh
 cargo fmt --check
@@ -203,7 +203,7 @@ PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3199/ npm test
 docker stop playwright
 ```
 
-Both version numbers must match `@playwright/test` in `package.json`. Podman limits the number of processes in a container, which crashes the browsers; add `--pids-limit -1` there.
+Both version numbers must match `@playwright/test` in `package.json`, as must the image in `.github/workflows/pull-request.yml`, in which CI runs the browsers. Podman limits the number of processes in a container, which crashes the browsers; add `--pids-limit -1` there.
 
 `scripts/check` does not cover `tests/browser`, so that Node stays optional; only CI runs the type check and the tests.
 

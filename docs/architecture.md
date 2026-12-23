@@ -298,9 +298,10 @@ A test that runs for 30 seconds is ended and fails under its name. The limit is 
 
 GitHub Actions, with the same commands as on a developer's machine:
 
-- **Pull request, required** ([ADR-0016](adr/0016-every-pull-request-check-is-required.md)):
-  - format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`, and that the ruleset of `main` requires no check that no job reports
-  - in jobs of their own: browser tests in Chromium, Firefox and WebKit against the server and the design book, in one job per browser; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets; the design book, offered as an artifact
+- **Pull request, required** ([ADR-0016](adr/0016-every-pull-request-check-is-required.md)). Only the jobs that the changes can affect run, by the rule in `scripts/check`, which is also used locally; a skipped job counts as passed. Changes to the workflows, the actions, `scripts/check`, the toolchain or `Cargo.lock` run every job:
+  - in one job, because each job is billed as at least a minute: format, clippy, no silenced Clippy lints, sqlx metadata up to date, `cargo deny`, `actionlint`, and that the ruleset of `main` requires no check that no job reports
+  - in jobs of their own: `cargo nextest run` with the doc tests; the WASM build; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets; the design book, offered as an artifact, together with the server for the browser tests; browser tests against both, in one job each for Chromium, Firefox and WebKit, with the browsers from Playwright's container image
+- **Daily, until it has passed for the latest commit:** every job of the pull request workflow on `main`, which finds what a mistake in the rule let through
 - **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
 - **After a merge that changes dependencies, and daily:** store the compiled dependencies that pull requests and the deployment of the design book reuse. Pull requests only read these caches, and Cargo compiles whatever a cache does not contain.
 - **After every merge to `main`:** deploy the design book to GitHub Pages

@@ -1,7 +1,13 @@
 name: Pull request
 
+# Runs only the jobs that the changes can affect, by the rule in `scripts/check`. A skipped job counts as passed
+# (ADR-0016). Because nothing else runs these checks on `main`, everything runs there once a day until it has passed
+# for the latest commit, so that a mistake in the rule does not go unnoticed for long.
 on:
   pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,19 +21,48 @@ env:
 
 # `rustup toolchain install` without a name installs what `rust-toolchain.toml` asks for.
 jobs:
-  format:
-    name: Format
+  # The other jobs run if this one names them, and also if it fails: GitHub would otherwise skip them, and a
+  # skipped check does not block a merge.
+  changes:
+    name: Changes
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      actions: read # To find the last full run
+      contents: read
+    outputs:
+      jobs: ${{ steps.affected.outputs.jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The rule compares with the common commit with `main`.
+          fetch-depth: 0
       - run: rustup toolchain install
-      - run: cargo fmt --check
+      - id: affected
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # "all" instead of a list from the script, so that these runs also find a job that is missing there.
+          jobs=all
+          if [[ "$GITHUB_EVENT_NAME" = pull_request ]]; then
+            jobs="$(scripts/check --affected)"
+          elif [[ "$GITHUB_EVENT_NAME" = schedule ]]; then
+            # Nothing to do after a successful full run of this commit. A failed one is repeated, so that `main`
+            # does not look healthy the day after.
+            passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pull-request.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
+              --jq '[.workflow_runs[] | select(.event != "pull_request" and .conclusion == "success")] | length')"
+            if [[ "$passed" =~ ^[1-9][0-9]*$ ]]; then jobs=''; fi
+          fi
+          jobs="${jobs//$'\n'/ }"
+          echo "Jobs to run: ${jobs:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "jobs=$jobs" >>"$GITHUB_OUTPUT"
 
-  clippy:
-    name: Clippy
+  # One job, because GitHub bills each one as at least a full minute. Every check runs even if another one fails.
+  lints:
+    name: Lints
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'lints')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -38,11 +73,48 @@ jobs:
       - uses: ./.github/actions/restore-dependencies
         with:
           name: check
-      - run: scripts/check-silenced-lints
-      - run: cargo clippy --all-targets -- -D warnings
+      - uses: ./.github/actions/install-actionlint
+      - uses: ./.github/actions/install-cargo-deny
+      - uses: ./.github/actions/install-sqlx-cli
+      - uses: ./.github/actions/install-yq
+      - run: cargo fmt --check
+      - if: ${{ !cancelled() }}
+        run: scripts/check-silenced-lints
+      - if: ${{ !cancelled() }}
+        run: cargo clippy --all-targets -- -D warnings
+      - if: ${{ !cancelled() }}
+        run: cargo deny --locked check
+      # Also checks the shell code in `run` with the ShellCheck of the runner image.
+      - if: ${{ !cancelled() }}
+        run: actionlint
+      # Fails on a required check that no job reports; a job that is not required yet is a notice,
+      # because the ruleset can only change after the merge. `required-checks.yml` is strict on `main`.
+      - if: ${{ !cancelled() }}
+        run: scripts/check-required-checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: ${{ !cancelled() }}
+        run: docker compose up --detach --wait
+      - name: Compare the metadata with the migrated schema
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: postgres://ferrix:ferrix@127.0.0.1:5432/ferrix_sqlx
+        run: |
+          cargo sqlx database setup --source crates/ferrix-db/migrations
+          cargo sqlx prepare --workspace --check -- --all-targets
+      # `--check` only warns about unused files. It leaves the metadata it generated in `target`.
+      - name: Reject unused metadata
+        if: ${{ !cancelled() }}
+        run: |
+          if ! diff --recursive --brief target/sqlx-prepare-check .sqlx; then
+            echo "::error::.sqlx contains files that no query uses. Update it as described under \"Database queries\" in README.md."
+            exit 1
+          fi
 
   tests:
     name: Tests
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'tests')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -59,36 +131,10 @@ jobs:
       # nextest does not run doc tests.
       - run: cargo test --workspace --doc
 
-  sqlx-metadata:
-    name: sqlx metadata
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - uses: ./.github/actions/restore-dependencies
-        with:
-          name: check
-      - uses: ./.github/actions/install-sqlx-cli
-      - run: docker compose up --detach --wait
-      - name: Compare the metadata with the migrated schema
-        env:
-          DATABASE_URL: postgres://ferrix:ferrix@127.0.0.1:5432/ferrix_sqlx
-        run: |
-          cargo sqlx database setup --source crates/ferrix-db/migrations
-          cargo sqlx prepare --workspace --check -- --all-targets
-      # `--check` only warns about unused files. It leaves the metadata it generated in `target`.
-      - name: Reject unused metadata
-        run: |
-          if ! diff --recursive --brief target/sqlx-prepare-check .sqlx; then
-            echo "::error::.sqlx contains files that no query uses. Update it as described under \"Database queries\" in README.md."
-            exit 1
-          fi
-
   wasm:
     name: WASM build
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'wasm')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -105,6 +151,8 @@ jobs:
 
   budgets:
     name: Budgets
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'budgets')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -124,8 +172,12 @@ jobs:
       # last, because it builds the binary again, with features that only tests need.
       - run: cargo nextest run --release --package ferrix-server
 
+  # Also builds the server for the browser tests, so that not every browser builds it again. If this job fails, the
+  # browser tests are skipped; the pull request is blocked by this check then.
   design-book:
     name: Design book
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'browser')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -135,7 +187,7 @@ jobs:
       - run: rustup toolchain install
       - uses: ./.github/actions/restore-dependencies
         with:
-          name: design-book
+          name: browser
       - uses: ./.github/actions/install-cargo-leptos
       - run: scripts/build-design-book
       # To look at it, unpack it and serve the directory with any static web server.
@@ -145,50 +197,78 @@ jobs:
           path: target/design-book
           if-no-files-found: error
           retention-days: 14
+      # Afterwards, because both write the assets to `target/site`. A development build, because only
+      # those contain the pseudo-language.
+      - run: cargo leptos build
+      # Without debug information, which is most of its size. An archive, because artifacts lose the file mode.
+      - run: |
+          strip --strip-debug target/debug/ferrix
+          tar --create --zstd --file "$RUNNER_TEMP/server.tar.zst" target/debug/ferrix target/site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server
+          path: ${{ runner.temp }}/server.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          # Only the jobs below need it. After that, re-run all jobs instead of only the failed ones.
+          retention-days: 1
 
-  # One job per browser: Playwright runs one worker on the runner's two cores, so the tests of all three
-  # in one job took 12 minutes against about 2 for building the server and the design book, which each
-  # job repeats.
-  browser:
-    name: Browser tests (${{ matrix.browser }})
+  # One job per browser: Playwright runs one worker on the runner's two cores, so the tests of all three in one job
+  # would take more than 12 minutes. Not a matrix, because GitHub reports a skipped matrix as one check with an
+  # unexpanded name, and the required checks would never report.
+  browser-chromium:
+    name: Browser tests (chromium)
+    needs: design-book
+    if: ${{ !cancelled() && needs.design-book.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, firefox, webkit]
-    steps:
+    env:
+      BROWSER: chromium
+    steps: &browser-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - uses: ./.github/actions/restore-dependencies
-        with:
-          name: browser
-      - uses: ./.github/actions/install-cargo-leptos
       # Each run creates and drops a database of its own with it.
       - uses: ./.github/actions/install-sqlx-cli
       - run: docker compose up --detach --wait
-      - run: scripts/build-design-book
-      # Afterwards, because both write the assets to `target/site`. A development build, because only
-      # those contain the pseudo-language.
-      - run: cargo leptos build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: design-book
+          path: target/design-book
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server
+          path: ${{ runner.temp }}
+      - run: tar --extract --zstd --file "$RUNNER_TEMP/server.tar.zst"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
       - working-directory: tests/browser
         run: npm ci --ignore-scripts
-      # A step of its own with a short timeout: apt sometimes downloads the browser's dependencies from a
-      # slow mirror, and a hang should fail here instead of using up the job's timeout. `--only-shell`
-      # applies to Chromium only.
-      - working-directory: tests/browser
+      # The image contains the browsers and the system packages they need, which apt sometimes loads from a slow
+      # mirror. Playwright itself comes from `node_modules`, so its version always matches the tests; the image must
+      # have the same version, because each version of Playwright starts only its own browsers.
+      - name: Start the browsers
         timeout-minutes: 5
         env:
-          BROWSER: ${{ matrix.browser }}
-        run: npx playwright install --with-deps --only-shell "$BROWSER"
+          IMAGE: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+        run: |
+          version="$(jq --raw-output '.devDependencies["@playwright/test"]' tests/browser/package.json)"
+          if [[ "$IMAGE" != *":v$version-"* ]]; then
+            echo "::error::The tests use Playwright $version, but the image is $IMAGE. Change both together."
+            exit 1
+          fi
+          docker run --detach --name playwright --init --network host --ipc host \
+            --volume "$PWD/tests/browser/node_modules:/tests/node_modules:ro" --workdir /tests \
+            "$IMAGE" node node_modules/playwright/cli.js run-server --port 3199 --host 127.0.0.1
+          if ! curl --silent --retry 20 --retry-connrefused --retry-delay 1 --output /dev/null http://127.0.0.1:3199/; then
+            docker logs playwright
+            exit 1
+          fi
       - working-directory: tests/browser
         env:
-          BROWSER: ${{ matrix.browser }}
+          PW_TEST_CONNECT_WS_ENDPOINT: ws://127.0.0.1:3199/
         # The decoy holds the ports the tests used to share, so that a return to fixed ports or to
         # reusing a running server fails. `curl` waits until it answers, and fails the step if it never does.
         run: |
@@ -216,36 +296,26 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-test-results-${{ matrix.browser }}
+          name: browser-test-results-${{ env.BROWSER }}
           path: tests/browser/test-results
           retention-days: 14
 
-  workflows:
-    name: Workflows
+  browser-firefox:
+    name: Browser tests (firefox)
+    needs: design-book
+    if: ${{ !cancelled() && needs.design-book.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/install-actionlint
-      # Also checks the shell code in `run` with the ShellCheck of the runner image.
-      - run: actionlint
-      - uses: ./.github/actions/install-yq
-      # Fails on a required check that no job reports; a job that is not required yet is a notice,
-      # because the ruleset can only change after the merge. `required-checks.yml` is strict on `main`.
-      - run: scripts/check-required-checks
-        env:
-          GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 30
+    env:
+      BROWSER: firefox
+    steps: *browser-steps
 
-  dependencies:
-    name: Dependencies
+  browser-webkit:
+    name: Browser tests (webkit)
+    needs: design-book
+    if: ${{ !cancelled() && needs.design-book.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - uses: ./.github/actions/install-cargo-deny
-      - run: cargo deny --locked check
+    timeout-minutes: 30
+    env:
+      BROWSER: webkit
+    steps: *browser-steps
