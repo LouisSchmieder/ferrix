@@ -17,5 +17,5 @@ The components lean on the browser instead of JavaScript of our own: the dropdow
 - Before using a browser feature, check that the current Chrome, Firefox and Safari support it, for example in the compatibility tables of [MDN](https://developer.mozilla.org/). A feature that one of them lacks needs a fallback or waits.
 - No polyfills, no CSS prefixes for old versions, no build step that lowers JavaScript or CSS for older browsers.
 - A user with an older browser may find parts of the UI broken. Ferrix does not detect or warn about it.
-- Every browser test runs in all three engines, in CI in one job per engine, which triples the runner minutes they take. A check that does not apply to an engine is left out there, with the reason in the test; the rest of the test still runs.
+- Every browser test runs in all three engines, which multiplies the runner minutes of the browser tests. A check that does not apply to an engine is left out there, with the reason in the test; the rest of the test still runs.
 - Playwright can read the browser's own accessibility tree only from Chromium, through CDP; checks of it run in Chromium alone.

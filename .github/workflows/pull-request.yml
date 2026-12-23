@@ -146,8 +146,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # One job per browser: the runner gives Playwright one worker, so the tests of all three in one job
-  # took 12 minutes against 3 for building the server and the design book, which each job repeats.
+  # One job per browser: Playwright runs one worker on the runner's two cores, so the tests of all three
+  # in one job took 12 minutes against about 2 for building the server and the design book, which each
+  # job repeats.
   browser:
     name: Browser tests (${{ matrix.browser }})
     runs-on: ubuntu-24.04
@@ -173,13 +174,20 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      # `--only-shell` applies to Chromium only.
+      - working-directory: tests/browser
+        run: npm ci --ignore-scripts
+      # A step of its own with a short timeout: apt sometimes downloads the browser's dependencies from a
+      # slow mirror, and a hang should fail here instead of using up the job's timeout. `--only-shell`
+      # applies to Chromium only.
+      - working-directory: tests/browser
+        timeout-minutes: 5
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: npx playwright install --with-deps --only-shell "$BROWSER"
       - working-directory: tests/browser
         env:
           BROWSER: ${{ matrix.browser }}
         run: |
-          npm ci --ignore-scripts
-          npx playwright install --with-deps --only-shell "$BROWSER"
           npm run typecheck
           npm test -- --project "$BROWSER"
       - if: failure()

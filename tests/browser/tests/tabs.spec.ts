@@ -7,7 +7,7 @@ import { DESIGN_BOOK } from "../addresses.ts";
 import { waitForIslands } from "../support.ts";
 
 // Firefox computes the edges of boxes that end at the same place with rounding errors of a few
-// millionths of a pixel, so edges are compared with this tolerance.
+// hundred-thousandths of a pixel, so edges are compared with this tolerance.
 const ROUNDING = 0.01;
 
 test("Tab moves between the tabs and Enter opens one", async ({ page }) => {
