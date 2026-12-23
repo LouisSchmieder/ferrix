@@ -24,7 +24,10 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   // Started for every run: a server that already listens on the port belongs to someone else, and
-  // Playwright stops with an error instead of testing it.
+  // Playwright stops with an error instead of testing it. One case remains: if another program takes
+  // a port between `addresses.ts` choosing it and the server binding it, which for Ferrix takes until
+  // its database is migrated, the tests may run against that program. Two runs drawing the same free
+  // port within that moment are very unlikely.
   webServer: [
     ...(GIVEN_SERVER
       ? []

@@ -187,8 +187,11 @@ jobs:
       - working-directory: tests/browser
         env:
           BROWSER: ${{ matrix.browser }}
+        # The decoy holds the ports the tests used to share, so that a return to fixed ports or to
+        # reusing a running server fails.
         run: |
           npm run typecheck
+          node decoy.ts &
           npm test -- --project "$BROWSER"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

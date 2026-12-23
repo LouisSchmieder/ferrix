@@ -30,10 +30,17 @@ function freePort(): Promise<number> {
   });
 }
 
-/** The port in the environment variable `name`, after choosing a free one if it is not set yet. */
+/**
+ * The port in the environment variable `name`, after choosing a free one if it is not set yet. The
+ * run sets these variables itself; they are not meant to be set by hand.
+ */
 async function port(name: string): Promise<number> {
   process.env[name] ??= String(await freePort());
-  return Number(process.env[name]);
+  const value = Number(process.env[name]);
+  if (!Number.isInteger(value) || value < 1 || value > 65535) {
+    throw new Error(`${name} is ${process.env[name]}, which is no port`);
+  }
+  return value;
 }
 
 /** An address given in the environment variable `name`, without a slash at the end. */
@@ -49,6 +56,10 @@ export const DESIGN_BOOK_PATH = "/ferrix/";
 export const GIVEN_SERVER = given("FERRIX_TEST_SERVER");
 /** The address of a running design book to test instead of serving one, with its path. */
 export const GIVEN_DESIGN_BOOK = given("FERRIX_TEST_DESIGN_BOOK");
+// Below the root, the tests would no longer catch addresses that are not relative.
+if (GIVEN_DESIGN_BOOK !== undefined && new URL(GIVEN_DESIGN_BOOK).pathname === "/") {
+  throw new Error(`FERRIX_TEST_DESIGN_BOOK must name the path below which the design book is served, such as ${DESIGN_BOOK_PATH}`);
+}
 
 export const SERVER_PORT = GIVEN_SERVER ? undefined : await port("FERRIX_TEST_SERVER_PORT");
 export const SERVER = GIVEN_SERVER ?? `http://127.0.0.1:${SERVER_PORT}`;
