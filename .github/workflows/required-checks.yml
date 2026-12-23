@@ -2,7 +2,7 @@ name: Required checks
 
 # Fails until every job of the pull request workflow is a required check of `main` (ADR-0016), after
 # every merge and daily, so that a new job does not stay optional. Pull requests run the same script
-# in the job "Workflows", where a job that is not required yet is only a notice.
+# in the job "Lints", where a job that is not required yet is only a notice.
 on:
   push:
     branches: [main]

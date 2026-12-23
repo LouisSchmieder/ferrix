@@ -2,19 +2,18 @@
 # Runs the checks that the changes on this branch affect, including uncommitted and new files.
 # `--all` runs every check. Prints the output of failed checks only.
 # `--affected` runs nothing. It prints the jobs that `.github/workflows/pull-request.yml` has to run for
-# the changes, one per line, so that CI and developers follow the same rule. With `--all`, it prints every job.
+# the changes, one per line, so that CI and developers follow the same rule.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 all=no
 list=no
-for argument in "$@"; do
-  case "$argument" in
-    --all) all=yes ;;
-    --affected) list=yes ;;
-    *) echo "usage: scripts/check [--affected] [--all]" >&2; exit 2 ;;
-  esac
-done
+case "${1-}" in
+  '') ;;
+  --all) all=yes ;;
+  --affected) list=yes ;;
+  *) echo "usage: scripts/check [--all | --affected]" >&2; exit 2 ;;
+esac
 
 logs="$(mktemp -d)" || exit 1
 database=''
@@ -130,8 +129,7 @@ fi
 # Prints the affected jobs. "browser" stands for the design book and the browser tests, which need each other.
 print_jobs() {
   # What decides how CI runs affects every job.
-  changed '^\.github/(workflows|actions)/|^(scripts/check|rust-toolchain\.toml|Cargo\.lock)$' && all=yes
-  if [[ "$all" = yes ]]; then
+  if changed '^\.github/(workflows|actions)/|^(scripts/check|rust-toolchain\.toml|Cargo\.lock)$'; then
     printf '%s\n' lints tests wasm budgets browser
     return
   fi

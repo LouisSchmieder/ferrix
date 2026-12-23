@@ -1,8 +1,8 @@
 name: Pull request
 
 # Runs only the jobs that the changes can affect, by the rule in `scripts/check`. A skipped job counts as passed
-# (ADR-0016). Because nothing else runs these checks on `main`, everything runs there once a day if something was
-# merged, so that a mistake in the rule does not go unnoticed for long.
+# (ADR-0016). Because nothing else runs these checks on `main`, everything runs there once a day until it has passed
+# for the latest commit, so that a mistake in the rule does not go unnoticed for long.
 on:
   pull_request:
   schedule:
@@ -43,17 +43,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case "$GITHUB_EVENT_NAME" in
-            pull_request) jobs="$(scripts/check --affected)" ;;
-            schedule)
-              # Nothing to do if a full run of this commit has already ended.
-              ended="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pull-request.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
-                --jq '[.workflow_runs[] | select(.event != "pull_request" and (.conclusion == "success" or .conclusion == "failure"))] | length')"
-              jobs=''
-              if ((ended == 0)); then jobs="$(scripts/check --affected --all)"; fi
-              ;;
-            *) jobs="$(scripts/check --affected --all)" ;;
-          esac
+          # "all" instead of a list from the script, so that these runs also find a job that is missing there.
+          jobs=all
+          if [[ "$GITHUB_EVENT_NAME" = pull_request ]]; then
+            jobs="$(scripts/check --affected)"
+          elif [[ "$GITHUB_EVENT_NAME" = schedule ]]; then
+            # Nothing to do after a successful full run of this commit. A failed one is repeated, so that `main`
+            # does not look healthy the day after.
+            passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pull-request.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
+              --jq '[.workflow_runs[] | select(.event != "pull_request" and .conclusion == "success")] | length')"
+            if [[ "$passed" =~ ^[1-9][0-9]*$ ]]; then jobs=''; fi
+          fi
           jobs="${jobs//$'\n'/ }"
           echo "Jobs to run: ${jobs:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "jobs=$jobs" >>"$GITHUB_OUTPUT"
@@ -62,7 +62,7 @@ jobs:
   lints:
     name: Lints
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || contains(needs.changes.outputs.jobs, 'lints')) }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'lints')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -114,7 +114,7 @@ jobs:
   tests:
     name: Tests
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || contains(needs.changes.outputs.jobs, 'tests')) }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'tests')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -134,7 +134,7 @@ jobs:
   wasm:
     name: WASM build
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || contains(needs.changes.outputs.jobs, 'wasm')) }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'wasm')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -152,7 +152,7 @@ jobs:
   budgets:
     name: Budgets
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || contains(needs.changes.outputs.jobs, 'budgets')) }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'budgets')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -177,7 +177,7 @@ jobs:
   design-book:
     name: Design book
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || contains(needs.changes.outputs.jobs, 'browser')) }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.jobs == 'all' || contains(needs.changes.outputs.jobs, 'browser')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

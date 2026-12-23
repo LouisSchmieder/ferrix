@@ -14,7 +14,7 @@ A job runs only if the changes can affect its result; otherwise it is skipped an
 
 ## Consequences
 
-- A mistake in the rule lets a pull request merge without a check it needed. The workflow therefore runs every job on `main` once a day if something was merged since the last full run.
+- A mistake in the rule lets a pull request merge without a check it needed. The workflow therefore runs every job on `main` once a day until they have passed for the latest commit.
 - A pull request waits for the slowest job, currently the browser tests in Firefox at about 10 minutes.
 - A job that fails because of the runner, such as a slow download, blocks the merge until it is re-run. It is never a reason to merge without it.
 - A new job in the pull request workflow becomes a required check in the ruleset of `main` right after the merge that adds it; required before, every other pull request would wait for it. `scripts/check-required-checks` reminds of it. A job with a matrix cannot be skipped, because GitHub then reports a single check without the names of the matrix, so the browsers have a job each. A renamed job needs the ruleset changed as well, or pull requests wait for a check that never reports.

@@ -136,7 +136,7 @@ Before a commit, this runs the checks that the changes on your branch affect, wi
 scripts/check
 ```
 
-It compares with `origin/main` and needs [jq](https://jqlang.org/). `scripts/check --all` runs every check. CI uses the same rule: `scripts/check --affected` prints the jobs of the pull request workflow that the changes affect, and the others are skipped. Changes to the workflows, the actions, `scripts/check`, the toolchain or `Cargo.lock` run every job, and so does a daily run on `main` if something was merged. The checks can also be run one by one. Formatting and lints:
+It compares with `origin/main` and needs [jq](https://jqlang.org/). `scripts/check --all` runs every check. CI uses the same rule: `scripts/check --affected` prints the jobs of the pull request workflow that the changes affect, and the others are skipped. Changes to the workflows, the actions, `scripts/check`, the toolchain or `Cargo.lock` run every job, and so does a daily run on `main`, until it has passed for the latest commit. The checks can also be run one by one. Formatting and lints:
 
 ```sh
 cargo fmt --check
