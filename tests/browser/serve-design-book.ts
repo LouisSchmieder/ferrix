@@ -27,6 +27,10 @@ function file(path: string): string | undefined {
   return join(DESIGN_BOOK_DIRECTORY, relative.endsWith(sep) || relative === "." ? join(relative, "index.html") : relative);
 }
 
+if (DESIGN_BOOK_PORT === undefined) {
+  throw new Error("FERRIX_TEST_DESIGN_BOOK names a running design book, so there is none to serve");
+}
+
 createServer(async (request, response) => {
   const path = file(new URL(request.url ?? "/", "http://localhost").pathname);
   const found = path ? await stat(path).catch(() => undefined) : undefined;

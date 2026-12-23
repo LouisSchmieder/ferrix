@@ -205,7 +205,7 @@ Both version numbers must match `@playwright/test` in `package.json`. Podman lim
 
 `scripts/check` does not cover `tests/browser`, so that Node stays optional; only CI runs the type check and the tests.
 
-The tests start the server on port 3100 and serve the design book on port 3101 below `/ferrix/`, as GitHub Pages does. Outside CI they use a server that already listens there, so stop it after a new build. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results-<browser>`; `npx playwright show-trace <file>` opens one.
+Every run starts the server and serves the design book below `/ferrix/`, as GitHub Pages does, each on a free port, so runs in several worktrees can go at the same time and each tests its own build. To test a server or a design book that is already running instead, give its address, such as `FERRIX_TEST_SERVER=http://127.0.0.1:3000` or `FERRIX_TEST_DESIGN_BOOK=http://127.0.0.1:8000/ferrix/`. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results-<browser>`; `npx playwright show-trace <file>` opens one.
 
 ### Database queries
 

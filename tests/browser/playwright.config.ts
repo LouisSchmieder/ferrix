@@ -1,10 +1,11 @@
 // Starts the server and a web server for the design book, both built beforehand as described under
 // "Browser tests" in `README.md`, and runs the tests in Chromium, Firefox and WebKit, the engines of the
-// supported browsers (ADR-0015). `--project chromium` runs them in one browser.
+// supported browsers (ADR-0015). `--project chromium` runs them in one browser. `addresses.ts` says
+// which ports they use, and how to test a server or design book that is already running instead.
 
 import { defineConfig, devices } from "@playwright/test";
 
-import { DESIGN_BOOK, SERVER, SERVER_BINARY, SERVER_PORT } from "./addresses.ts";
+import { DESIGN_BOOK, GIVEN_DESIGN_BOOK, GIVEN_SERVER, SERVER, SERVER_BINARY, SERVER_PORT } from "./addresses.ts";
 
 const ci = Boolean(process.env.CI);
 
@@ -22,21 +23,31 @@ export default defineConfig({
     { name: "firefox", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
+  // Started for every run: a server that already listens on the port belongs to someone else, and
+  // Playwright stops with an error instead of testing it.
   webServer: [
-    {
-      command: SERVER_BINARY,
-      url: `${SERVER}/-/health`,
-      env: {
-        FERRIX_DATABASE_URL:
-          process.env.FERRIX_DATABASE_URL ?? "postgres://ferrix:ferrix@127.0.0.1:5432/ferrix",
-        FERRIX_LISTEN_ADDRESS: `127.0.0.1:${SERVER_PORT}`,
-      },
-      reuseExistingServer: !ci,
-    },
-    {
-      command: "node serve-design-book.ts",
-      url: DESIGN_BOOK,
-      reuseExistingServer: !ci,
-    },
+    ...(GIVEN_SERVER
+      ? []
+      : [
+          {
+            command: SERVER_BINARY,
+            url: `${SERVER}/-/health`,
+            env: {
+              FERRIX_DATABASE_URL:
+                process.env.FERRIX_DATABASE_URL ?? "postgres://ferrix:ferrix@127.0.0.1:5432/ferrix",
+              FERRIX_LISTEN_ADDRESS: `127.0.0.1:${SERVER_PORT}`,
+            },
+            reuseExistingServer: false,
+          },
+        ]),
+    ...(GIVEN_DESIGN_BOOK
+      ? []
+      : [
+          {
+            command: "node serve-design-book.ts",
+            url: DESIGN_BOOK,
+            reuseExistingServer: false,
+          },
+        ]),
   ],
 });
