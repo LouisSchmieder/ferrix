@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT gen_random_uuid() AS \"marker!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "marker!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "428a73b50f5526ece8a42e87973a5d9751232d603bb3a06785aa2f542a99b2ac"
+}

@@ -24,6 +24,9 @@ use crate::events::JOB_KIND_PREFIX;
 /// How often a job is tried if its kind does not set its own number.
 pub(crate) const DEFAULT_MAX_ATTEMPTS: u16 = 10;
 
+/// The error of a job whose worker died during the last attempt.
+const ABANDONED: &str = "the reservation expired during the last attempt";
+
 /// How many rows the clean-up deletes at once, so that each query stays short.
 const CLEAN_UP_BATCH: u32 = 1000;
 
@@ -286,12 +289,14 @@ impl Worker {
         // The jobs of this worker. While it runs one, only another worker may take it over: after an
         // outage, the reservation can have expired although the handler is fine.
         let mut own_jobs = HashMap::new();
+        // The markers of tries to fail abandoned jobs that got no answer.
+        let mut unanswered = Vec::new();
         loop {
             let free = usize::try_from(self.settings.concurrency)
                 .unwrap_or(usize::MAX)
                 .saturating_sub(running.len());
             let own_ids: Vec<i64> = own_jobs.values().copied().collect();
-            if let Err(error) = self.fail_abandoned(&own_ids).await {
+            if let Err(error) = self.fail_abandoned(&own_ids, &mut unanswered).await {
                 error!(%error, "cannot look for abandoned jobs");
             }
             if free > 0 {
@@ -358,13 +363,32 @@ impl Worker {
 
     /// Marks jobs as failed whose last attempt ended with the death of its worker. A job that
     /// crashes the process every time therefore stops at some point.
-    async fn fail_abandoned(&self, own_ids: &[i64]) -> Result<(), sqlx::Error> {
-        const ABANDONED: &str = "the reservation expired during the last attempt";
+    ///
+    /// Each try stores a marker of its own in the jobs that it fails. Without an answer, the
+    /// marker goes to `unanswered`, and later calls log the jobs that carry it. They are lost if
+    /// the worker dies before that.
+    async fn fail_abandoned(
+        &self,
+        own_ids: &[i64],
+        unanswered: &mut Vec<Uuid>,
+    ) -> Result<(), sqlx::Error> {
+        if !unanswered.is_empty() {
+            for job in self.find_unanswered(unanswered).await? {
+                log_abandoned(&job);
+            }
+            unanswered.clear();
+        }
 
+        let mut marker = None;
         let abandoned = self
             .database
             .query(async |connection| {
-                sqlx::query!(
+                let chosen = sqlx::query_scalar!(r#"SELECT gen_random_uuid() AS "marker!""#)
+                    .fetch_one(&mut *connection)
+                    .await?;
+                marker = Some(chosen);
+                sqlx::query_as!(
+                    AbandonedJob,
                     r#"WITH abandoned AS MATERIALIZED (
                        SELECT id FROM jobs
                        WHERE failed_at IS NULL
@@ -376,6 +400,7 @@ impl Worker {
                    UPDATE jobs
                    SET reservation_id = NULL,
                        reserved_until = NULL,
+                       failed_reservations = array_append(failed_reservations, $3),
                        last_error = $1,
                        failed_at = now()
                    FROM abandoned
@@ -383,21 +408,64 @@ impl Worker {
                    RETURNING jobs.id, kind, attempts"#,
                     ABANDONED,
                     own_ids,
+                    chosen,
+                )
+                .fetch_all(connection)
+                .await
+            })
+            .await;
+        let abandoned = match abandoned {
+            Ok(abandoned) => abandoned,
+            Err(error) => {
+                // If PostgreSQL rejected the update, it stored nothing.
+                if let Some(marker) = marker
+                    && !matches!(error, sqlx::Error::Database(_))
+                {
+                    unanswered.push(marker);
+                }
+                return Err(error);
+            }
+        };
+        for job in abandoned {
+            log_abandoned(&job);
+        }
+        Ok(())
+    }
+
+    /// Returns the jobs that a try without an answer marked as failed.
+    ///
+    /// A try that is still running holds the locks of the jobs it fails. Locking the abandoned
+    /// jobs waits for it, and PostgreSQL then checks the condition again against the stored row,
+    /// which carries the marker if the try succeeded. A try that takes its locks only after the
+    /// lookup, because its update was still on the way, is not logged.
+    async fn find_unanswered(&self, markers: &[Uuid]) -> Result<Vec<AbandonedJob>, sqlx::Error> {
+        let candidates = self
+            .database
+            .query(async |connection| {
+                sqlx::query!(
+                    r#"SELECT id, kind, attempts,
+                          failed_reservations && $1 AS "marked!"
+                   FROM jobs
+                   WHERE failed_reservations && $1
+                      OR (failed_at IS NULL
+                          AND reserved_until <= now()
+                          AND attempts >= max_attempts)
+                   FOR SHARE"#,
+                    markers,
                 )
                 .fetch_all(connection)
                 .await
             })
             .await?;
-        for job in abandoned {
-            error!(
-                id = job.id,
-                kind = job.kind,
-                attempts = job.attempts,
-                error = ABANDONED,
-                "a job finally failed"
-            );
-        }
-        Ok(())
+        Ok(candidates
+            .into_iter()
+            .filter(|job| job.marked)
+            .map(|job| AbandonedJob {
+                id: job.id,
+                kind: job.kind,
+                attempts: job.attempts,
+            })
+            .collect())
     }
 
     /// Reserves up to `limit` due jobs, including those whose worker died. The single statement is its own short transaction, so none
@@ -441,6 +509,23 @@ impl Worker {
             })
             .await
     }
+}
+
+/// A job that [`Worker::fail_abandoned`] marked as failed.
+struct AbandonedJob {
+    id: i64,
+    kind: String,
+    attempts: i32,
+}
+
+fn log_abandoned(job: &AbandonedJob) {
+    error!(
+        id = job.id,
+        kind = job.kind,
+        attempts = job.attempts,
+        error = ABANDONED,
+        "a job finally failed"
+    );
 }
 
 async fn attempt(database: Database, handler: Handler, job: ReservedJob, settings: WorkerSettings) {
