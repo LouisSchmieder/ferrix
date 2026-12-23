@@ -76,6 +76,7 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 ## Pages and assets
 
 - Supported are the current versions of Chrome, Firefox and Safari, and Edge as Chromium ([ADR-0015](adr/0015-current-browsers-only.md)). A browser feature that all three support may be used without a fallback or polyfill, such as popover, anchor positioning, `<dialog>` and invoker commands.
+- The narrowest supported width is 360px, that of the narrowest phones in common use. At that width no page scrolls sideways, and a wide part such as a table or a tab bar scrolls within itself. `tests/browser/tests/narrow-screen.spec.ts` checks that no page scrolls sideways, for every page of the design book and for the pages of the product listed there.
 - `ferrix-web` is built twice: with the feature `hydrate` as WASM for the browser, with `ssr` for the server. `cargo-leptos` builds the WASM, JavaScript and CSS, the latter with Tailwind; Clippy and tests use plain `cargo`.
 - Release builds contain the assets, compressed with Brotli and gzip and uncompressed for other clients. The file names contain a hash of the content, so browsers keep them for a year. A release build without assets fails.
 - Other builds read the assets from `target/site` and work without them.
