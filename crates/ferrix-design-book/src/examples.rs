@@ -562,30 +562,41 @@ fn dropdown_menu() -> Component {
 }
 
 // Wider than a phone, so that the bar scrolls sideways there. Because it scrolls, the focus ring of
-// a tab sits inside the tab: the bar would cut off a ring around it.
+// a tab sits inside the tab: the bar would cut off a ring around it. On a phone, the last tab starts
+// out of view unless the bar scrolls to the current one.
 fn tabs() -> Component {
     Component {
         name: "Tabs",
         slug: "tabs",
-        examples: vec![Example {
-            slug: "pages",
-            title: "Pages, one of them current",
-            view: || {
-                view! {
-                    <Tabs label="Merge request">
-                        <Tab slot href="#overview" current=true>"Overview"</Tab>
-                        <Tab slot href="#commits">
-                            "Commits"
-                            <Badge variant=BadgeVariant::Neutral>"12"</Badge>
-                        </Tab>
-                        <Tab slot href="#changes">"Changes"</Tab>
-                        <Tab slot href="#pipelines">"Pipelines"</Tab>
-                    </Tabs>
-                }
-                .into_any()
+        examples: vec![
+            Example {
+                slug: "pages",
+                title: "Pages, one of them current",
+                view: || merge_request_tabs(0),
             },
-        }],
+            Example {
+                slug: "last-current",
+                title: "The last one current",
+                view: || merge_request_tabs(3),
+            },
+        ],
     }
+}
+
+/// The tabs of a merge request, the one at `current` marked as current.
+fn merge_request_tabs(current: usize) -> AnyView {
+    view! {
+        <Tabs label="Merge request">
+            <Tab slot href="#overview" current=current == 0>"Overview"</Tab>
+            <Tab slot href="#commits" current=current == 1>
+                "Commits"
+                <Badge variant=BadgeVariant::Neutral>"12"</Badge>
+            </Tab>
+            <Tab slot href="#changes" current=current == 2>"Changes"</Tab>
+            <Tab slot href="#pipelines" current=current == 3>"Pipelines"</Tab>
+        </Tabs>
+    }
+    .into_any()
 }
 
 fn confirm_dialog() -> Component {
