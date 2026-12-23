@@ -575,6 +575,11 @@ fn tabs() -> Component {
                 view: || merge_request_tabs(0),
             },
             Example {
+                slug: "middle-current",
+                title: "One in the middle current",
+                view: || merge_request_tabs(2),
+            },
+            Example {
                 slug: "last-current",
                 title: "The last one current",
                 view: || merge_request_tabs(3),

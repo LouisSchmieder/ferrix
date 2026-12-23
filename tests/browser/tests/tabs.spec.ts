@@ -65,15 +65,19 @@ test("the focus ring of every tab is shown whole", async ({ page }) => {
 
 /** How far the tabs fade out at the start and the end of the bar, in pixels. */
 function fades(bar: Locator): Promise<{ start: number; end: number }> {
-  // The faded widths are the custom properties that the mask of the bar is made of, as in
-  // `crates/ferrix-web/style/main.css`. A scroll timeline sets them, so they follow a scroll only in
-  // the next frame: the tests poll.
+  // Read from the mask itself, so that a bar without it fails: all three engines give it as
+  // `linear-gradient(to right, rgba(0, 0, 0, 0), rgb(0, 0, 0) <start>px, rgb(0, 0, 0)
+  // calc(100% - <end>px), rgba(0, 0, 0, 0))`, with `100%` for an end of 0. A scroll timeline moves its edges, so they follow a
+  // scroll only in the next frame: the tests poll.
   return bar.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      start: parseFloat(style.getPropertyValue("--scroll-fade-start")),
-      end: parseFloat(style.getPropertyValue("--scroll-fade-end")),
-    };
+    const mask = getComputedStyle(element).maskImage;
+    const start = /rgb\(0, 0, 0\) ([\d.]+)px/.exec(mask)?.[1];
+    const endEdge = /rgb\(0, 0, 0\) (?:calc\(100% - ([\d.]+)px\)|100%)/.exec(mask);
+    const end = endEdge === null ? undefined : (endEdge[1] ?? "0");
+    if (start === undefined || end === undefined) {
+      throw new Error(`the bar has no mask with two edges: ${mask}`);
+    }
+    return { start: parseFloat(start), end: parseFloat(end) };
   });
 }
 
@@ -82,14 +86,19 @@ function tabBar(page: Page): Locator {
   return page.getByRole("navigation", { name: "Merge request" });
 }
 
-/** Where the current tab lies in its bar, and whether the bar is scrolled to its start or end. */
+/**
+ * Where the current tab lies in its bar: whether it is inside, how far it is from each edge, and
+ * whether the bar is scrolled to its start or end.
+ */
 function position(bar: Locator) {
   return bar.evaluate((element, rounding) => {
     const frame = element.getBoundingClientRect();
     const tab = element.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+    const left = tab === undefined ? -Infinity : tab.left - frame.left;
+    const right = tab === undefined ? -Infinity : frame.right - tab.right;
     return {
-      inside:
-        tab !== undefined && tab.left >= frame.left - rounding && tab.right <= frame.right + rounding,
+      inside: left >= -rounding && right >= -rounding,
+      clear: Math.min(left, right),
       atStart: element.scrollLeft < rounding,
       atEnd: element.scrollLeft > element.scrollWidth - element.clientWidth - rounding,
     };
@@ -108,7 +117,7 @@ test.describe("on a phone", () => {
     await page.goto(`${DESIGN_BOOK}tabs/pages/`);
     const bar = tabBar(page);
 
-    expect(await position(bar)).toEqual({ inside: true, atStart: true, atEnd: false });
+    expect(await position(bar)).toMatchObject({ inside: true, atStart: true, atEnd: false });
     await expect.poll(() => fades(bar)).toEqual({ start: 0, end: 24 });
   });
 
@@ -116,8 +125,18 @@ test.describe("on a phone", () => {
     await page.goto(`${DESIGN_BOOK}tabs/last-current/`);
     const bar = tabBar(page);
 
-    expect(await position(bar)).toEqual({ inside: true, atStart: false, atEnd: true });
+    expect(await position(bar)).toMatchObject({ inside: true, atStart: false, atEnd: true });
     await expect.poll(() => fades(bar)).toEqual({ start: 24, end: 0 });
+  });
+
+  test("a tab in the middle, if current, is scrolled clear of the faded edges", async ({ page }) => {
+    await page.goto(`${DESIGN_BOOK}tabs/middle-current/`);
+    const bar = tabBar(page);
+
+    // Centred, the bar may still end at its end, depending on the width of the font.
+    const { inside, clear } = await position(bar);
+    expect(inside, "the current tab is inside the bar").toBe(true);
+    expect(clear, "the distance to the nearer edge, which fades over 24px").toBeGreaterThanOrEqual(24);
   });
 
   test("both ends fade while tabs are hidden beyond both", async ({ page }) => {

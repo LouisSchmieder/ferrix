@@ -117,7 +117,9 @@
    shows the background behind the bar, so it fits every theme; in a mask, `#000` only means
    opaque. A scroll timeline moves the edges of
    the mask: the start fades in over the first 24px of scrolling, the end fades out over the last.
-   Without overflow the timeline is inactive and nothing fades. */
+   Without overflow the timeline is inactive and nothing fades. The 24px recur in the keyframes and
+   `animation-range` below and in the script of `Tabs`, which keeps the current tab clear of the
+   faded edges; change them together. */
 @property --scroll-fade-start {
   syntax: "<length>";
   inherits: false;
