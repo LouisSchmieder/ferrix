@@ -208,6 +208,12 @@ jobs:
       - uses: ./.github/actions/install-actionlint
       # Also checks the shell code in `run` with the ShellCheck of the runner image.
       - run: actionlint
+      - uses: ./.github/actions/install-yq
+      # Fails on a required check that no job reports; a job that is not required yet is a notice,
+      # because the ruleset can only change after the merge. `required-checks.yml` is strict on `main`.
+      - run: scripts/check-required-checks
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   dependencies:
     name: Dependencies

@@ -1,0 +1,19 @@
+name: Install yq
+description: Installs a pinned yq release after verifying its checksum
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: 4.55.1
+        SHA256: 6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
+      run: |
+        directory="$(mktemp -d "${RUNNER_TEMP}/yq.XXXXXX")"
+        cd "${directory}"
+        curl --fail --silent --show-error --location --retry 3 --output yq_linux_amd64 \
+          "https://github.com/mikefarah/yq/releases/download/v${VERSION}/yq_linux_amd64"
+        echo "${SHA256}  yq_linux_amd64" | sha256sum --check
+        mv yq_linux_amd64 yq
+        chmod +x yq
+        echo "${directory}" >> "${GITHUB_PATH}"
