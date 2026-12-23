@@ -41,6 +41,7 @@ All of this is one process, built as the single binary `ferrix`. The [design boo
 | SSH | russh, built in | [ADR-0006](adr/0006-built-in-ssh.md) |
 | Error types | `thiserror` | |
 | Dates and times | `time` | |
+| Settings | Instance settings in the database, changed while Ferrix runs; configuration only for what the start needs | [ADR-0017](adr/0017-settings-change-while-ferrix-runs.md) |
 | Telemetry | `tracing`, Prometheus, optional OTLP export | |
 
 ## Crates
@@ -208,11 +209,43 @@ Originals are stored behind a narrow blob interface, on local disk in v1.
 | Git over SSH | Public key from the user's profile |
 | CI and integrations | Project token |
 
-- There is no open registration. Admins invite users with a link. The first admin is created on the command line, which is also the emergency access.
 - Passwords are hashed with Argon2id. Tokens are stored hashed, shown once, limited in scope and have an expiry date.
-- Sensitive actions require fresh authentication and are recorded in an audit log. Login attempts are limited.
+- Sensitive actions require fresh authentication and are recorded in the [audit log](#audit-log). [Sign-in attempts are limited](#sign-in-and-sessions).
 - Admins can require a second factor for the whole instance.
 - Passkeys are bound to the domain and need HTTPS.
+
+### Users and invitations
+
+- There is no open registration. Every user joins through an invitation link, which works once. Its token is stored hashed and shown once.
+- Instance admins create invitations in the UI. `ferrix admin invite` creates one with admin rights on the command line, for the first admin and as emergency access.
+- An invitation is valid for 7 days by default. Any duration is possible, also without an end; above 7 days Ferrix warns.
+- Nothing outside the admin pages points to invitations, and without a valid link nobody sees the form.
+- The username is fixed and is the only name to sign in with. Usernames and email addresses are unique regardless of case.
+- A user can have several email addresses, one of them primary. They are not confirmed. The table of users holds no credentials ([ADR-0009](adr/0009-strong-local-accounts-first.md)).
+- Users are deactivated, never deleted, because commits, comments and the audit log refer to them. Deactivating ends all sessions. The last active instance admin can be neither deactivated nor lose the admin rights.
+
+### Sign-in and sessions
+
+- Every route requires a session unless it is listed as public: sign-in, invitation, assets and health.
+- A session ends after a time without use, 7 days by default, and at the latest after 30 days. Ending one takes effect with the next request.
+- The session cookie is `HttpOnly` and `SameSite=Lax`, and with an `https` public URL also `Secure` with the prefix `__Host-`.
+- Pages change data with ordinary forms, which work without JavaScript. One central check of `Origin` and `Sec-Fetch-Site` refuses requests from other sites.
+- Too many failed sign-ins block the client address for a while, longer with each repetition. A block affects sign-in attempts only, never existing sessions. A limit per username over all addresses ends with its time window and does not grow, so that strangers cannot lock someone out for long.
+- The answer to a failed sign-in does not reveal whether the username exists.
+
+### Audit log
+
+- The audit log is a table of `ferrix-accounts`, the lowest domain crate, so that the others can write to it. An entry is stored in the transaction of the change it describes. Events cannot replace it, because they are deleted after 30 days.
+- An entry holds time, acting user or command line, action, target and client address, and never a secret.
+- It cannot be switched off. Entries are deleted after 365 days by default. Failed sign-ins are not recorded one by one, only the block they lead to, so that an attacker cannot flood it.
+- Only instance admins can read it.
+
+## Settings
+
+- Configuration holds only what Ferrix needs to start or to reach the admin pages: database, addresses, public URL, trusted proxies. Everything else is an instance setting in the database and takes effect without a restart ([ADR-0017](adr/0017-settings-change-while-ferrix-runs.md)).
+- Instance settings have a default and a recommended range. A value outside the range is saved with a warning; only a value without meaning is refused.
+- `ferrix settings reset <name>` puts a setting back to its default while Ferrix runs.
+- Among the instance settings are the password rules, the duration of sessions, the limits for failed sign-ins and the retention of the audit log. Templates for the password rules, such as NIST SP 800-63B-4, only fill in the form.
 
 ## Translations
 
@@ -280,7 +313,9 @@ In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#iss
 
 - The recommended way is the container image with the provided Compose file, which includes PostgreSQL. Binaries are available for other setups.
 - Ferrix serves plain HTTP behind a reverse proxy, or TLS itself with a given certificate and key. The Compose file includes Caddy as an example.
-- Configuration is a TOML file; every value can be overridden by an environment variable.
+- Configuration is a TOML file; every value can be overridden by an environment variable. It is limited to what the start needs, see [Settings](#settings).
+- The public URL has to be `https`, except for localhost. A reverse proxy that handles TLS may talk plain HTTP to Ferrix.
+- `X-Forwarded-For` counts only if the connection comes from a trusted proxy. By default there is none.
 - Migrations run at start-up. There is no downgrade; the way back is a backup.
 - `ferrix backup` and `ferrix restore` cover database, repositories and blobs.
 - Logs are structured, and there is a health endpoint. Prometheus metrics cover HTTP, Git operations, jobs, reports, webhooks, cache and database. Their labels contain no user or project names, and the endpoint is not public by default.
