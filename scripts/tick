@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Ticks one item of an issue's task list, such as a "Done when" item, and leaves the rest of the
+# body unchanged. Usage: scripts/tick <issue number> <text>, where <text> is part of the item's text
+# after the box, matched literally and case-sensitively. No match, or more than one, is an error that
+# changes nothing. Items in fenced code blocks are not items; a fence closes, as in CommonMark,
+# with a line of only the same character, at least as many times as it opened.
+#
+# The body goes from `gh` to `gh` through pipes, never through a file, so that agents working in
+# parallel cannot overwrite each other's copy. GitHub cannot update a body only if it is unchanged,
+# so the body is read again just before writing, and the script stops if it changed. An edit in the
+# moment between that read and the write is still lost.
+set -uo pipefail
+
+# `#115` is accepted as well as `115`.
+issue="${1-}"
+issue="${issue#\#}"
+text="${2-}"
+if (($# != 2)) || [[ ! "$issue" =~ ^[0-9]+$ ]] || [[ -z "$text" ]]; then
+  echo "usage: scripts/tick <issue number> <text>" >&2
+  exit 2
+fi
+
+read_issue() { gh issue view "$issue" --json body,url; }
+
+issue_json="$(read_issue)" || exit 1
+if [[ "$(jq -r .url <<<"$issue_json")" = */pull/* ]]; then
+  echo "issue $issue: this is a pull request, not an issue" >&2
+  exit 1
+fi
+
+# Lines keep a carriage return if the body has one, so joining them again restores the body byte
+# for byte. `.fence` is the run of backticks or tildes that opened the code block a line is in.
+# shellcheck disable=SC2016 # `$text` is a jq variable.
+program='
+  def box: "^\\s*([-*+]|[0-9]+[.)])\\s+\\[(?<mark>[ xX])\\]\\s";
+  # The run that opens a fence: a backtick run must not be followed by another backtick.
+  def opening: capture("^\\s*(?<run>`{3,}(?=[^`]*\\r?$)|~{3,})") | .run;
+  def closes($run): (capture("^\\s*(?<run>`+|~+)\\s*$") | .run) as $end
+    | ($end[0:1] == $run[0:1]) and ($end | length) >= ($run | length);
+  (.body // "" | split("\n")) as $lines
+  | [foreach ($lines | to_entries[]) as $line ({fence: null};
+      if .fence != null then
+        .fence as $run | .skip = true
+        | if ([$line.value | closes($run)] | any) then .fence = null else . end
+      elif ([$line.value | opening] | length) > 0 then .skip = true | .fence = ($line.value | opening)
+      else .skip = false end;
+      select((.skip | not) and ($line.value | test(box)))
+      | $line + {open: ($line.value | capture(box).mark == " ")}
+      | select(.value | sub(box; "") | contains($text)))] as $matches
+  | [$matches[] | select(.open)] as $open
+  | if ($open | length) == 1 then
+      ($open[0].key) as $at
+      | {ok: true, body: ($lines | .[$at] |= sub("\\[ \\]"; "[x]") | join("\n"))}
+    elif ($open | length) > 1 then
+      {ok: false, error: "\($open | length) open items contain the text:\n\($open | map("  " + .value) | join("\n"))"}
+    elif ($matches | length) > 0 then
+      {ok: false, error: "the item is already ticked:\n\($matches | map("  " + .value) | join("\n"))"}
+    else
+      {ok: false, error: "no item contains the text"}
+    end
+'
+result="$(jq --arg text "$text" "$program" <<<"$issue_json")" || exit 1
+
+if [[ "$(jq -r .ok <<<"$result")" != true ]]; then
+  echo "issue $issue: $(jq -r .error <<<"$result")" >&2
+  exit 1
+fi
+again="$(read_issue)" || exit 1
+if [[ "$(jq .body <<<"$again")" != "$(jq .body <<<"$issue_json")" ]]; then
+  echo "issue $issue: the body changed while ticking; run the script again" >&2
+  exit 1
+fi
+# `-j` writes the body without a newline of its own.
+jq -j .body <<<"$result" | gh issue edit "$issue" --body-file - >/dev/null || exit 1
+echo "issue $issue: ticked"
