@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Ticks one item of an issue's task list, such as a "Done when" item, and leaves the rest of the
-# body unchanged. Usage: scripts/tick <issue> <text>, where <text> is part of the item's text after
-# the box, matched literally and case-sensitively. No match, or more than one, is an error that
-# changes nothing. Items in fenced code blocks are not items.
+# body unchanged. Usage: scripts/tick <issue number> <text>, where <text> is part of the item's text
+# after the box, matched literally and case-sensitively. No match, or more than one, is an error that
+# changes nothing. Items in fenced code blocks are not items; a fence closes, as in CommonMark,
+# with a line of only the same character, at least as many times as it opened.
 #
 # The body goes from `gh` to `gh` through pipes, never through a file, so that agents working in
 # parallel cannot overwrite each other's copy. GitHub cannot update a body only if it is unchanged,
@@ -10,12 +11,14 @@
 # moment between that read and the write is still lost.
 set -uo pipefail
 
-if (($# != 2)) || [[ ! "$1" =~ ^[0-9]+$ ]] || [[ -z "$2" ]]; then
+# `#115` is accepted as well as `115`.
+issue="${1-}"
+issue="${issue#\#}"
+text="${2-}"
+if (($# != 2)) || [[ ! "$issue" =~ ^[0-9]+$ ]] || [[ -z "$text" ]]; then
   echo "usage: scripts/tick <issue number> <text>" >&2
   exit 2
 fi
-issue="$1"
-text="$2"
 
 read_issue() { gh issue view "$issue" --json body,url; }
 
@@ -26,15 +29,21 @@ if [[ "$(jq -r .url <<<"$issue_json")" = */pull/* ]]; then
 fi
 
 # Lines keep a carriage return if the body has one, so joining them again restores the body byte
-# for byte. A line that opens or closes a fence toggles whether the lines after it are code.
+# for byte. `.fence` is the run of backticks or tildes that opened the code block a line is in.
 # shellcheck disable=SC2016 # `$text` is a jq variable.
 program='
   def box: "^\\s*([-*+]|[0-9]+[.)])\\s+\\[(?<mark>[ xX])\\]\\s";
-  def fence: test("^\\s{0,3}(```|~~~)");
+  # The run that opens a fence: a backtick run must not be followed by another backtick.
+  def opening: capture("^\\s*(?<run>`{3,}(?=[^`]*\\r?$)|~{3,})") | .run;
+  def closes($run): (capture("^\\s*(?<run>`+|~+)\\s*$") | .run) as $end
+    | ($end[0:1] == $run[0:1]) and ($end | length) >= ($run | length);
   (.body // "" | split("\n")) as $lines
-  | [foreach ($lines | to_entries[]) as $line ({code: false};
-      if ($line.value | fence) then .code = (.code | not) | .skip = true
-      else .skip = .code end;
+  | [foreach ($lines | to_entries[]) as $line ({fence: null};
+      if .fence != null then
+        .fence as $run | .skip = true
+        | if ([$line.value | closes($run)] | any) then .fence = null else . end
+      elif ([$line.value | opening] | length) > 0 then .skip = true | .fence = ($line.value | opening)
+      else .skip = false end;
       select((.skip | not) and ($line.value | test(box)))
       | $line + {open: ($line.value | capture(box).mark == " ")}
       | select(.value | sub(box; "") | contains($text)))] as $matches
