@@ -629,15 +629,41 @@ async fn a_job_whose_last_worker_died_finally_fails() {
     assert_eq!(failed.attempts, 1);
     assert!(failed.last_error.contains("expired"));
     assert_eq!(runs.load(Ordering::SeqCst), 0);
-    logs.wait_for("a job finally failed").await;
-    let text = logs.text();
-    let entry = text
-        .lines()
-        .find(|line| line.contains("a job finally failed"))
-        .expect("the log entry");
+    logs.wait_for(FINALLY_FAILED).await;
+    // Later rounds do not log the job again.
+    sleep(short_lived().poll_interval * 20).await;
+    let entry = entry(&logs, FINALLY_FAILED);
     for part in ["ERROR", "deadly", "expired"] {
         assert!(entry.contains(part), "{entry}");
     }
+}
+
+#[tokio::test]
+async fn a_job_whose_last_worker_died_is_logged_after_a_late_answer() {
+    let (logs, _guard) = Logs::capture();
+    let (database, pool) = database().await;
+    create_deadly(&pool).await;
+    let mut handlers = Handlers::new();
+    let mut started = endless::<Deadly>(&mut handlers);
+    let first = start(&database, handlers, short_lived()).await;
+    next(&mut started).await;
+    first.abort();
+
+    // PostgreSQL marks the job as failed only after the next worker stopped waiting.
+    delay_results(&pool).await;
+    let mut handlers = Handlers::new();
+    let runs = failing::<Deadly>(&mut handlers);
+    start_impatient(&database, handlers, short_lived()).await;
+
+    logs.wait_for("cannot look for abandoned jobs").await;
+    wait_for_final_failure(&pool, "deadly").await;
+    logs.wait_for(FINALLY_FAILED).await;
+    sleep(short_lived().poll_interval * 20).await;
+    let entry = entry(&logs, FINALLY_FAILED);
+    for part in ["ERROR", "deadly", "expired", r#""attempts":1"#] {
+        assert!(entry.contains(part), "{entry}");
+    }
+    assert_eq!(runs.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -880,6 +906,7 @@ async fn delay_results(pool: &PgPool) {
     .expect("the triggers");
 }
 
+const FINALLY_FAILED: &str = "a job finally failed";
 const NOT_STORED_YET: &str = "cannot store the result of a job yet";
 const LOST: &str = "after losing its reservation";
 
