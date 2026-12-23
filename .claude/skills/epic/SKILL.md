@@ -1,6 +1,7 @@
 ---
 name: epic
 description: Implement all tickets of a Ferrix epic with parallel implementer agents, one branch and one pull request per ticket.
+argument-hint: "#<number>"
 disable-model-invocation: true
 ---
 
@@ -8,14 +9,14 @@ Implement the tickets of epic `#<number>` from the arguments. You are the coordi
 
 ## Steps
 
-1. **Plan.** Read the epic and its tickets (`gh issue view`). The **frontier** is every open ticket whose blockers are merged. Tickets on the frontier run at the same time; cut them so that files they share only get additions, and tell each implementer which tickets run beside it.
+1. **Plan.** Read the epic and its tickets (`gh issue view`). The **frontier** is every open ticket whose blockers are merged; its tickets run at the same time. Find the files that more than one of them will change.
 
-2. **Decisions.** Do step 2 of `/ticket` for every ticket on the frontier, in one round of questions, before starting any of them. Each new frontier gets its own round.
+2. **Decisions.** Do step 2 of `/ticket` for every ticket on the frontier, in one round of questions, before starting any of them. If two tickets would have to change the same lines, ask in the same round whether one of them waits. Each new frontier gets its own round.
 
-3. **Implement.** Start one implementer agent per ticket in the background, each in a worktree of its own. Its prompt names the issue, the maintainer's decisions, the tickets beside it, and that it follows steps 1 and 3–6 of `.claude/skills/ticket/SKILL.md` and leaves the pull request a draft.
+3. **Implement.** Start one implementer agent per ticket in the background, each in a worktree of its own. Its prompt names the issue, the maintainer's decisions, the tickets beside it and the files they share, which it changes only by adding to them, and that it follows steps 1 and 3–6 of `.claude/skills/ticket/SKILL.md`.
 
-4. **Review.** When an implementer reports, do steps 7 and 8 of `/ticket`. Ask the maintainer about the decisions the implementer or the reviewer named before marking the pull request ready. A notification that an agent is still waiting, without a report, needs no message to the maintainer.
+4. **Review.** When an implementer reports, ask the maintainer about the decisions in its report and do step 7 of `/ticket` at the same time. Send findings and answers that need a change to the ticket's implementer, which fixes them and repeats step 5. Then do step 8. A notification that an agent is still waiting, without a report, needs no message to the maintainer.
 
-5. **Merge.** After the maintainer merges a pull request, have the open pull requests that conflict rebased onto `main`, and a reviewer check the conflict resolution with the next review. Remove the worktree of the merged ticket. Go back to step 1 for tickets the merge unblocked.
+5. **Merge.** Wait for the maintainer's merges with `gh event listen --resource <pull request URL> --event com.github.pull_request.state.changed.v1`. After a merge, have the implementer of each open pull request that conflicts rebase it onto `main` and mark it a draft again; a fresh reviewer checks only the resolution before it is ready again. Remove the worktree of the merged ticket. Go back to step 1 for tickets the merge unblocked.
 
 6. **Close.** When every ticket is closed, check the epic's "Done when" items, tick off those that are met, and report what is left. The maintainer closes the epic.

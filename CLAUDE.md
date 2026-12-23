@@ -46,7 +46,7 @@ Every text in the UI goes through a translation key. See "Translations" in `docs
 
 ### Implementing a ticket
 
-`/ticket #<number>` implements one issue and `/epic #<number>` all tickets of an epic, one branch and one pull request per ticket. An agent settles no non-trivial decision alone, such as design, data model or architecture: the maintainer decides before the work starts and before a pull request is ready. The steps are in `.claude/skills/ticket/SKILL.md` and `.claude/skills/epic/SKILL.md`.
+`/ticket #<number>` implements one issue and `/epic #<number>` all tickets of an epic, one branch and one pull request per ticket. They replace `mattpocock-skills:implement` and `mattpocock-skills:implement-spec` in this repository. An agent settles no non-trivial decision alone, such as design, data model or architecture: the maintainer decides before the work starts and before a pull request is ready. The steps are in `.claude/skills/ticket/SKILL.md` and `.claude/skills/epic/SKILL.md`.
 
 ## Risk areas
 
