@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Ticks one item of an issue's task list, such as a "Done when" item, and leaves the rest of the
+# body unchanged. Usage: scripts/tick <issue> <text>, where <text> is part of the item, matched
+# literally and case-sensitively. No match, or more than one, is an error that changes nothing.
+# The body goes from `gh` to `gh` through pipes, never through a file, so that agents working in
+# parallel cannot overwrite each other's copy.
+set -uo pipefail
+
+if (($# != 2)) || [[ -z "$2" ]]; then
+  echo "usage: scripts/tick <issue> <text>" >&2
+  exit 2
+fi
+issue="$1"
+text="$2"
+
+body="$(gh issue view "$issue" --json body)" || exit 1
+
+# The lines of a task list item, ticked or not, with the box at group 1. Lines keep a carriage
+# return if the body has one, so joining them again restores the body byte for byte.
+# shellcheck disable=SC2016 # `$text` is a jq variable.
+program='
+  def item: test("^\\s*([-*+]|[0-9]+[.)])\\s+\\[[ xX]\\]\\s");
+  def open: test("^\\s*([-*+]|[0-9]+[.)])\\s+\\[ \\]\\s");
+  (.body // "" | split("\n")) as $lines
+  | [$lines | to_entries[] | select((.value | item) and (.value | contains($text)))] as $matches
+  | [$matches[] | select(.value | open)] as $open
+  | if ($open | length) == 1 then
+      ($open[0].key) as $at
+      | {ok: true, body: ($lines | .[$at] |= sub("\\[ \\]"; "[x]") | join("\n"))}
+    elif ($open | length) > 1 then
+      {ok: false, error: "\($open | length) open items contain the text:\n\($open | map("  " + .value) | join("\n"))"}
+    elif ($matches | length) > 0 then
+      {ok: false, error: "the item is already ticked:\n\($matches | map("  " + .value) | join("\n"))"}
+    else
+      {ok: false, error: "no item contains the text"}
+    end
+'
+result="$(jq --arg text "$text" "$program" <<<"$body")" || exit 1
+
+if [[ "$(jq -r .ok <<<"$result")" != true ]]; then
+  echo "issue $issue: $(jq -r .error <<<"$result")" >&2
+  exit 1
+fi
+# `-j` writes the body without a newline of its own.
+jq -j .body <<<"$result" | gh issue edit "$issue" --body-file - >/dev/null || exit 1
+echo "issue $issue: ticked"

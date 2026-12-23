@@ -39,7 +39,7 @@ Every text in the UI goes through a translation key. See "Translations" in `docs
 
 1. One issue, one branch, one pull request. `main` changes only through pull requests.
 2. Stay within the issue. Report other problems you find instead of fixing them along the way.
-3. Tick off "Done when" items once they are met. Propose changes to their wording in a comment; the maintainer edits them.
+3. Tick off "Done when" items once they are met, with `scripts/tick <issue> <text>`. Propose changes to their wording in a comment; the maintainer edits them.
 4. An architecture change comes with a new or superseding ADR in the same pull request.
 5. A second agent with fresh context reviews against the issue, `docs/architecture.md` and `CODING_STANDARDS.md`. A fix that changes production behaviour after the review gets a second review of that fix before the pull request is reported as ready.
 6. Only the maintainer merges.
