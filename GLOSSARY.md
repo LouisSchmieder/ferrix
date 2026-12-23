@@ -19,6 +19,14 @@ _Avoid_: Repo (when the whole project is meant)
 **Repository**:
 Only the Git data of a project.
 
+**Instance setting**:
+A value that an instance admin changes while Ferrix runs, such as the minimum length of passwords.
+_Avoid_: Feature toggle, option, configuration
+
+**Configuration**:
+The values an operator sets before Ferrix starts, such as the address of the database.
+_Avoid_: Settings
+
 **Visibility**:
 Who can read without being a member: nobody (**private**) or every signed-in user (**internal**).
 
@@ -44,6 +52,22 @@ _Avoid_: Account, member (when no group or project is meant)
 
 **Identity**:
 One way for a user to prove who they are, such as a local password or an external provider. A user can have several.
+
+**Invitation**:
+A link that lets one person become a user. It works once.
+_Avoid_: Registration, sign-up
+
+**Session**:
+The time a user stays signed in with one browser, until they sign out, it expires or it is ended.
+_Avoid_: Login
+
+**Block**:
+A temporary refusal of sign-in attempts from a client address, for one username or for all, after too many failures.
+_Avoid_: Ban, lock
+
+**Audit log**:
+The lasting record of who did what in security matters, for instance admins.
+_Avoid_: Event (that triggers work and is deleted sooner), log (that is the technical output)
 
 **Member**:
 A user who holds a role in a group or project.

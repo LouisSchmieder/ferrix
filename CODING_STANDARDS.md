@@ -16,3 +16,7 @@ Rules for reviewing a pull request. They need judgement; what a tool can check b
 ## Secrets
 
 - **Logs and errors describe input instead of quoting it** if it can contain a secret. This includes malformed input, where part of a password can end up in another field, and messages of libraries such as serde, which quote values.
+
+## Security
+
+- **A pull request in a risk area is checked against both OWASP lists**: the [OWASP Top 10 (2025)](https://owasp.org/Top10/2025/) and the [OWASP API Security Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/). `CLAUDE.md` lists the risk areas. The review names the entries that apply to the change and what it found for each. The whole application is checked in E4.4.
