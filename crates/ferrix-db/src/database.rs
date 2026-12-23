@@ -1,6 +1,9 @@
 //! The connection pool, protected against connections that die silently.
 
+use std::fmt;
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sqlx::pool::PoolConnection;
@@ -36,10 +39,16 @@ impl Default for DatabaseSettings {
 /// A connection can go silent at any moment, for example because a firewall forgets it. sqlx would
 /// wait for an answer until the operating system gives up, and the connection would keep its place
 /// in the pool. Everything except a migration therefore has a time limit.
-#[derive(Debug, Clone)]
+///
+/// While the pool keeps trying to open a connection, sqlx hides the reason why it fails. When no
+/// connection comes in time, a single connection outside the pool finds the cause and logs it.
+#[derive(Clone)]
 pub struct Database {
     pool: PgPool,
+    options: PgConnectOptions,
     settings: DatabaseSettings,
+    /// Whether a connection outside the pool is looking for the cause of a failure.
+    probing: Arc<AtomicBool>,
 }
 
 impl Database {
@@ -60,8 +69,13 @@ impl Database {
                     Ok(true)
                 })
             })
-            .connect_lazy_with(options);
-        Self { pool, settings }
+            .connect_lazy_with(options.clone());
+        Self {
+            pool,
+            options,
+            settings,
+            probing: Arc::default(),
+        }
     }
 
     /// Runs one or more queries on a connection.
@@ -103,24 +117,106 @@ impl Database {
         work: impl AsyncFnOnce(&mut PgConnection) -> Result<T, E>,
     ) -> Result<T, E> {
         let limit = self.settings.timeout;
-        timeout(limit, async {
+        let mut connected = false;
+        let result = timeout(limit, async {
             let mut lease = self.lease().await?;
+            connected = true;
             let result = work(&mut lease.connection).await;
             lease.finished = true;
             result
         })
-        .await
-        .unwrap_or_else(|_| Err(no_answer(limit).into()))
+        .await;
+        result.unwrap_or_else(|_| {
+            if !connected {
+                self.find_cause();
+            }
+            Err(no_answer(limit).into())
+        })
     }
 
     /// Takes a connection whose use has no time limit.
     pub(crate) async fn lease(&self) -> Result<Lease, sqlx::Error> {
+        let connection = self.pool.acquire().await.inspect_err(|error| {
+            // Other errors of a new connection, such as a wrong password, carry their cause.
+            if matches!(error, sqlx::Error::PoolTimedOut) {
+                self.find_cause();
+            }
+        })?;
         Ok(Lease {
-            connection: self.pool.acquire().await?,
+            connection,
             finished: false,
             test_timeout: self.settings.test_timeout,
         })
     }
+
+    /// Logs why no connection came from the pool in time, unless this is already being done.
+    ///
+    /// The connection outside the pool is the only one that exceeds `max_connections`.
+    fn find_cause(&self) {
+        let Ok(runtime) = Handle::try_current() else {
+            return;
+        };
+        let Some(probe) = Probe::start(&self.probing) else {
+            return;
+        };
+        let options = self.options.clone();
+        let limit = self.settings.timeout;
+        let max_connections = self.settings.max_connections.max(1);
+        runtime.spawn(async move {
+            match connection_outside_pool(&options, limit).await {
+                Err(cause) => warn!(%cause, "cannot connect to the database"),
+                Ok(()) => warn!(
+                    max_connections,
+                    "the database accepts connections, but no connection of the pool became free \
+                     in time"
+                ),
+            }
+            drop(probe);
+        });
+    }
+}
+
+/// Without the connection options, which contain the password.
+impl fmt::Debug for Database {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Database")
+            .field("pool", &self.pool)
+            .field("settings", &self.settings)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Marks that a connection outside the pool is looking for a cause, until it is dropped.
+struct Probe(Arc<AtomicBool>);
+
+impl Probe {
+    fn start(probing: &Arc<AtomicBool>) -> Option<Self> {
+        probing
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self(Arc::clone(probing)))
+    }
+}
+
+impl Drop for Probe {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Opens and closes a connection, and describes why that fails, without the password.
+async fn connection_outside_pool(
+    options: &PgConnectOptions,
+    limit: Duration,
+) -> Result<(), String> {
+    let connection = timeout(limit, PgConnection::connect_with(options))
+        .await
+        .map_err(|_| no_answer(limit).to_string())?
+        .map_err(|error| error.to_string())?;
+    // The database answered, so a failure to close says nothing about the outage.
+    let _ = timeout(limit, connection.close()).await;
+    Ok(())
 }
 
 /// A connection taken from the pool. Dropping it frees its place, also if it went silent.
@@ -159,4 +255,63 @@ fn no_answer(limit: Duration) -> sqlx::Error {
         io::ErrorKind::TimedOut,
         format!("no answer within {limit:?}"),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::str::FromStr;
+    use std::time::Duration;
+
+    use sqlx::postgres::PgConnectOptions;
+    use tokio::net::TcpListener;
+
+    use super::{Database, DatabaseSettings, connection_outside_pool};
+
+    const PASSWORD: &str = "a-password-81";
+
+    async fn options_for(listener: &TcpListener) -> PgConnectOptions {
+        let address = listener.local_addr().expect("the address");
+        PgConnectOptions::from_str(&format!("postgres://ferrix:{PASSWORD}@{address}/ferrix"))
+            .expect("an address")
+    }
+
+    #[tokio::test]
+    async fn the_cause_of_a_refused_connection_does_not_contain_the_password() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+        let options = options_for(&listener).await;
+        drop(listener);
+
+        let cause = connection_outside_pool(&options, Duration::from_secs(10))
+            .await
+            .expect_err("nobody listens");
+
+        assert!(cause.contains("Connection refused"), "{cause}");
+        assert!(!cause.contains(PASSWORD), "{cause}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_cause_of_a_silent_connection_does_not_contain_the_password() {
+        // Accepts connections but never answers.
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+        let options = options_for(&listener).await;
+
+        let cause = connection_outside_pool(&options, Duration::from_secs(3))
+            .await
+            .expect_err("nobody answers");
+
+        assert_eq!(
+            cause,
+            "error communicating with database: no answer within 3s"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_debug_form_does_not_contain_the_password() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+        let database = Database::new(options_for(&listener).await, DatabaseSettings::default());
+
+        let text = format!("{database:?}");
+
+        assert!(!text.contains(PASSWORD), "{text}");
+    }
 }

@@ -264,6 +264,105 @@ async fn a_query_ends_and_the_pool_recovers_if_the_database_refuses_connections(
     recovery(&database).await;
 }
 
+const NO_CONNECTION: &str = "cannot connect to the database";
+const NO_FREE_CONNECTION: &str = "no connection of the pool became free in time";
+
+#[tokio::test]
+async fn the_log_names_the_cause_while_the_database_refuses_connections() {
+    let (logs, _guard) = Logs::capture();
+    let (_test_database, mut proxy, database) = behind_proxy(settings()).await;
+    database.query(answer).await.expect("an answer");
+
+    proxy.refuse().await;
+    database
+        .query(answer)
+        .await
+        .expect_err("the database is gone");
+
+    logs.wait_for("Connection refused").await;
+    let text = logs.text();
+    assert!(text.contains(NO_CONNECTION), "{text}");
+    assert!(!text.contains(NO_FREE_CONNECTION), "{text}");
+}
+
+#[tokio::test]
+async fn the_log_names_a_missing_answer_while_the_database_is_silent() {
+    let (logs, _guard) = Logs::capture();
+    let (_test_database, proxy, database) = behind_proxy(settings()).await;
+    database.query(answer).await.expect("an answer");
+
+    proxy.silence();
+    database.query(answer).await.expect_err("nobody answers");
+
+    logs.wait_for(NO_CONNECTION).await;
+    let text = logs.text();
+    assert!(text.contains("no answer within 1s"), "{text}");
+    assert!(!text.contains(NO_FREE_CONNECTION), "{text}");
+}
+
+#[tokio::test]
+async fn the_log_names_a_pool_without_a_free_connection() {
+    let (logs, _guard) = Logs::capture();
+    let test_database = TestDatabase::migrated().await.expect("a test database");
+    let database = ferrix_db::connect_with(test_database.url(), settings())
+        .await
+        .expect("a connection");
+    // A migration has no time limit, so it keeps the only connection while it waits for the lock.
+    let mut other = PgConnection::connect(test_database.url())
+        .await
+        .expect("a connection");
+    let mut lock = other.begin().await.expect("a transaction");
+    sqlx::query("LOCK TABLE _sqlx_migrations")
+        .execute(&mut *lock)
+        .await
+        .expect("a lock");
+
+    let (migrated, ()) = tokio::join!(ferrix_db::migrate(&database), async {
+        // Lets the migration take the connection.
+        sleep(Duration::from_millis(100)).await;
+        database
+            .query(answer)
+            .await
+            .expect_err("no connection is free");
+        logs.wait_for(NO_FREE_CONNECTION).await;
+        lock.rollback().await.expect("a rollback");
+    });
+
+    migrated.expect("a migration");
+    assert!(!logs.text().contains(NO_CONNECTION), "{}", logs.text());
+}
+
+#[tokio::test]
+async fn queries_that_fail_together_try_a_single_connection_outside_the_pool() {
+    let (logs, _guard) = Logs::capture();
+    let (_test_database, proxy, database) = behind_proxy(DatabaseSettings {
+        max_connections: 3,
+        ..settings()
+    })
+    .await;
+    database.query(answer).await.expect("an answer");
+
+    proxy.silence();
+    let (first, second, third) = tokio::join!(
+        database.query(answer),
+        database.query(answer),
+        database.query(answer)
+    );
+    for result in [first, second, third] {
+        result.expect_err("nobody answers");
+    }
+
+    logs.wait_for(NO_CONNECTION).await;
+    // Leaves time for a second attempt, which would also fail after 1 second.
+    sleep(Duration::from_millis(1500)).await;
+    assert_eq!(
+        logs.text().matches(NO_CONNECTION).count(),
+        1,
+        "{}",
+        logs.text()
+    );
+}
+
 #[tokio::test]
 async fn a_connection_is_closed_if_its_caller_gave_up() {
     async fn process(connection: &mut PgConnection) -> Result<i32, sqlx::Error> {
