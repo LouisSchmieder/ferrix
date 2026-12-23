@@ -111,3 +111,50 @@
     outline-offset: 2px;
   }
 }
+
+/* For a bar that scrolls sideways, such as the tabs: its content fades out over 24px at each edge
+   beyond which more of it is hidden, and only there, also without JavaScript. Fading to transparent
+   shows the background behind the bar, so it fits every theme; in a mask, `#000` only means
+   opaque. A scroll timeline moves the edges of
+   the mask: the start fades in over the first 24px of scrolling, the end fades out over the last.
+   Without overflow the timeline is inactive and nothing fades. The 24px recur in the keyframes and
+   `animation-range` below and in the script of `Tabs`, which keeps the current tab clear of the
+   faded edges; change them together. */
+@property --scroll-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes scroll-fade-start {
+  to {
+    --scroll-fade-start: 24px;
+  }
+}
+@keyframes scroll-fade-end {
+  from {
+    --scroll-fade-end: 24px;
+  }
+}
+@utility scroll-fade {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--scroll-fade-start),
+    #000 calc(100% - var(--scroll-fade-end)),
+    transparent
+  );
+  /* Longhands: the build would expand the shorthand with a duration of 0s, which ties the animations
+     to no part of the scroll timeline; left out, the duration is `auto`. */
+  animation-name: scroll-fade-start, scroll-fade-end;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: scroll(self inline);
+  animation-range:
+    0 24px,
+    calc(100% - 24px) 100%;
+}
