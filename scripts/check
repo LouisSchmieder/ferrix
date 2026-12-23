@@ -113,6 +113,7 @@ fi
 changed '\.rs$|^(Cargo|rust-toolchain|\.?rustfmt)\.toml$' && run 'format' cargo fmt --check
 changed '^crates/[^/]+/src/|^scripts/check-silenced-lints$' && run 'silenced lints' scripts/check-silenced-lints
 changed '^\.github/(workflows|actions)/' && run 'workflows' check_workflows
+changed '^\.github/workflows/|^scripts/check-required-checks$' && run 'required checks' scripts/check-required-checks
 changed '(^|/)Cargo\.toml$|^Cargo\.lock$|^deny\.toml$' && run 'dependencies' cargo deny --locked check
 if ((${#packages[@]})); then
   echo "packages: ${packages[*]}"

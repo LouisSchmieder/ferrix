@@ -266,11 +266,12 @@ A test that runs for 30 seconds is ended and fails under its name. The limit is 
 GitHub Actions, with the same commands as on a developer's machine:
 
 - **Pull request, required** ([ADR-0016](adr/0016-every-pull-request-check-is-required.md)):
-  - format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`
+  - format, clippy, no silenced Clippy lints, `cargo nextest run`, doc tests, WASM build, sqlx metadata up to date, `cargo deny`, `actionlint`, and that the ruleset of `main` requires no check that no job reports
   - in jobs of their own: browser tests in Chromium, Firefox and WebKit against the server and the design book, in one job per browser; budgets, together with the tests of `ferrix-server` in release mode, which cover the embedded assets; the design book, offered as an artifact
 - **Daily:** check for newly published vulnerabilities, fill the cache with the compiled `sqlx-cli`
 - **After a merge that changes dependencies, and daily:** store the compiled dependencies that pull requests and the deployment of the design book reuse. Pull requests only read these caches, and Cargo compiles whatever a cache does not contain.
 - **After every merge to `main`:** deploy the design book to GitHub Pages
+- **After every merge to `main`, and daily:** fail until every job of the pull request workflow is a required check of `main`
 - **Version tag:** build the release
 
 In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7855561221), before most features existed, an idle Ferrix took 8 MB of memory. The soft goal of 256 MB therefore stays, and every pull request shows the current value.

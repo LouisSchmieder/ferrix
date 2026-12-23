@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Compares the jobs of the pull request workflow with the required checks of `main` (ADR-0016).
+# Usage: scripts/check-required-checks [--strict]
+#
+# A required check that no job reports fails always: every pull request would wait for it forever.
+# A job that is not required is only a notice, because the ruleset can change only after the merge
+# that adds the job; required before, every other pull request would wait for it. `--strict`, used on
+# `main` after a merge and daily, fails on it too, until the maintainer has added it to the ruleset.
+#
+# Needs `gh`, logged in or with `GH_TOKEN`, `jq` and mikefarah's `yq` in the version pinned in
+# `.github/actions/install-yq/action.yml`.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+strict=no
+case "${1-}" in
+  '') ;;
+  --strict) strict=yes ;;
+  *) echo "usage: scripts/check-required-checks [--strict]" >&2; exit 2 ;;
+esac
+
+pinned="$(sed -n 's/^ *VERSION: *//p' .github/actions/install-yq/action.yml)"
+installed="$(yq --version 2>/dev/null)"
+if [[ "$installed" != *mikefarah* || "$installed" != *"v$pinned" ]]; then
+  echo "yq ${pinned} by mikefarah is needed, found: ${installed:-none}; see \"Test\" in README.md" >&2
+  exit 1
+fi
+
+workflow=.github/workflows/pull-request.yml
+
+# The name GitHub gives each job, with a matrix of one variable expanded: into the name where it
+# uses the variable, otherwise appended in parentheses, as GitHub does. Whatever this cannot
+# name for certain is an error instead of a guess.
+# shellcheck disable=SC2016 # `$` belongs to the jq and yq programs.
+jobs="$(yq --output-format=json '.jobs | to_entries | map({"id": .key, "name": (.value.name // .key), "matrix": (.value.strategy.matrix // null), "uses": (.value.uses // null)})' "$workflow" |
+  jq --raw-output '
+    .[]
+    | if .uses != null then
+        error("job \(.id): GitHub names the jobs of a reusable workflow after it, which this cannot follow")
+      elif .matrix == null then .name
+      elif (.matrix | type) != "object" or (.matrix | keys | length) != 1 or (.matrix | to_entries[0].value | type) != "array"
+        or any(.matrix | to_entries[0].value[]; type != "string") then
+        error("job \(.id): only a matrix of one variable with a list of strings can be expanded")
+      else
+        (.matrix | to_entries[0]) as $variable
+        | ("\\$\\{\\{\\s*matrix\\.\($variable.key)\\s*\\}\\}") as $use
+        | .name as $name
+        | $variable.value[] | tostring as $value
+        | if ($name | test($use)) then $name | gsub($use; $value) else "\($name) (\($value))" end
+      end
+    | if test("\\$\\{\\{") then error("job name \(.): only `${{ matrix.<variable> }}` can be expanded") else . end
+  ')" || exit 1
+
+required="$(gh api --paginate 'repos/{owner}/{repo}/rules/branches/main' \
+  --jq '.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context')" || exit 1
+
+missing="$(comm -13 <(sort -u <<<"$jobs") <(sort -u <<<"$required") | grep -v '^$')"
+optional="$(comm -23 <(sort -u <<<"$jobs") <(sort -u <<<"$required") | grep -v '^$')"
+
+failed=no
+if [[ -n "$missing" ]]; then
+  failed=yes
+  while IFS= read -r check; do
+    echo "the ruleset of main requires \"$check\", but no job of $workflow reports it; remove it from the ruleset or rename the job back"
+  done <<<"$missing"
+fi
+if [[ -n "$optional" ]]; then
+  while IFS= read -r job; do
+    message="\"$job\" is not a required check of main; add it to the ruleset right after the merge (ADR-0016)"
+    if [[ "$strict" = yes ]]; then
+      failed=yes
+      echo "$message"
+    elif [[ -n "${GITHUB_ACTIONS-}" ]]; then
+      echo "::notice title=Required checks::$message"
+    else
+      echo "notice: $message"
+    fi
+  done <<<"$optional"
+fi
+[[ "$failed" = no ]]

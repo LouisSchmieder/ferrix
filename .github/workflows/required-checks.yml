@@ -1,0 +1,32 @@
+name: Required checks
+
+# Fails until every job of the pull request workflow is a required check of `main` (ADR-0016), after
+# every merge and daily, so that a new job does not stay optional. Pull requests run the same script
+# in the job "Workflows", where a job that is not required yet is only a notice.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  required-checks:
+    name: Required checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-yq
+      - run: scripts/check-required-checks --strict
+        env:
+          GH_TOKEN: ${{ github.token }}
