@@ -192,7 +192,7 @@ jobs:
         run: |
           npm run typecheck
           node decoy.ts &
-          curl --silent --fail --retry 20 --retry-connrefused --retry-delay 0 \
+          curl --silent --fail --retry 20 --retry-connrefused --retry-delay 1 --retry-max-time 20 \
             --output /dev/null http://127.0.0.1:3100/ --output /dev/null http://127.0.0.1:3101/
           npm test -- --project "$BROWSER"
       - if: failure()
