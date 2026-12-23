@@ -62,7 +62,7 @@ The time a user stays signed in with one browser, until they sign out, it expire
 _Avoid_: Login
 
 **Block**:
-A temporary refusal of sign-in attempts from a client address after too many failures.
+A temporary refusal of sign-in attempts from a client address, for one username or for all, after too many failures.
 _Avoid_: Ban, lock
 
 **Audit log**:

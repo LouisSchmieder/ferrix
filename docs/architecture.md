@@ -41,7 +41,7 @@ All of this is one process, built as the single binary `ferrix`. The [design boo
 | SSH | russh, built in | [ADR-0006](adr/0006-built-in-ssh.md) |
 | Error types | `thiserror` | |
 | Dates and times | `time` | |
-| Settings | Instance settings in the database, changed while Ferrix runs; configuration only for what the start needs | [ADR-0017](adr/0017-settings-change-while-ferrix-runs.md) |
+| Settings | Instance settings in the database, changed while Ferrix runs; configuration only for what Ferrix needs to start or to reach the admin pages | [ADR-0017](adr/0017-settings-change-while-ferrix-runs.md) |
 | Telemetry | `tracing`, Prometheus, optional OTLP export | |
 
 ## Crates
@@ -59,7 +59,7 @@ A crate is created when its first epic starts.
 | | `ferrix-reports` | Commit statuses, report parsing, comparison |
 | | `ferrix-webhooks` | Delivery to external systems |
 | | `ferrix-projects` | Groups, projects, members, permissions, protected branches |
-| | `ferrix-accounts` | Users, identities, sessions, tokens, SSH keys |
+| | `ferrix-accounts` | Users, invitations, identities, sessions, tokens, SSH keys, blocks, audit log |
 | 1 Foundation | `ferrix-git` | The only access to repositories |
 | | `ferrix-db` | Connections, migrations, job queue, events |
 | | `ferrix-types` | IDs and shared types; also compiles to WASM |
@@ -209,7 +209,7 @@ Originals are stored behind a narrow blob interface, on local disk in v1.
 | Git over SSH | Public key from the user's profile |
 | CI and integrations | Project token |
 
-- Passwords are hashed with Argon2id. Tokens are stored hashed, shown once, limited in scope and have an expiry date.
+- Passwords are hashed with Argon2id. Personal access tokens and project tokens are stored hashed, shown once, limited in scope and have an expiry date.
 - Sensitive actions require fresh authentication and are recorded in the [audit log](#audit-log). [Sign-in attempts are limited](#sign-in-and-sessions).
 - Admins can require a second factor for the whole instance.
 - Passkeys are bound to the domain and need HTTPS.
@@ -218,7 +218,7 @@ Originals are stored behind a narrow blob interface, on local disk in v1.
 
 - There is no open registration. Every user joins through an invitation link, which works once. Its token is stored hashed and shown once.
 - Instance admins create invitations in the UI. `ferrix admin invite` creates one with admin rights on the command line, for the first admin and as emergency access.
-- An invitation is valid for 7 days by default. Any duration is possible, also without an end; above 7 days Ferrix warns.
+- An invitation is valid for 7 days by default. Any duration is possible, also without an end; above 7 days or without an end, Ferrix warns.
 - Nothing outside the admin pages points to invitations, and without a valid link nobody sees the form.
 - The username is fixed and is the only name to sign in with. Usernames and email addresses are unique regardless of case.
 - A user can have several email addresses, one of them primary. They are not confirmed. The table of users holds no credentials ([ADR-0009](adr/0009-strong-local-accounts-first.md)).
@@ -226,11 +226,11 @@ Originals are stored behind a narrow blob interface, on local disk in v1.
 
 ### Sign-in and sessions
 
-- Every route requires a session unless it is listed as public: sign-in, invitation, assets and health.
-- A session ends after a time without use, 7 days by default, and at the latest after 30 days. Ending one takes effect with the next request.
+- Every route requires authentication unless it is listed as public: sign-in, invitation, assets and health. Pages require a session; the API and Git over HTTPS use the tokens above.
+- A session ends after 7 days without use and at the latest after 30 days, both by default. Ending one takes effect with the next request.
 - The session cookie is `HttpOnly` and `SameSite=Lax`, and with an `https` public URL also `Secure` with the prefix `__Host-`.
 - Pages change data with ordinary forms, which work without JavaScript. One central check of `Origin` and `Sec-Fetch-Site` refuses requests from other sites.
-- Too many failed sign-ins block the client address for a while, longer with each repetition. A block affects sign-in attempts only, never existing sessions. A limit per username over all addresses ends with its time window and does not grow, so that strangers cannot lock someone out for long.
+- Too many failed sign-ins block the client address for a while, for one username or for all, longer with each repetition. A block affects sign-in attempts only, never existing sessions. A limit per username over all addresses ends with its time window and does not grow, so that strangers cannot lock someone out for long.
 - The answer to a failed sign-in does not reveal whether the username exists.
 
 ### Audit log
@@ -242,7 +242,7 @@ Originals are stored behind a narrow blob interface, on local disk in v1.
 
 ## Settings
 
-- Configuration holds only what Ferrix needs to start or to reach the admin pages: database, addresses, public URL, trusted proxies. Everything else is an instance setting in the database and takes effect without a restart ([ADR-0017](adr/0017-settings-change-while-ferrix-runs.md)).
+- Configuration holds only what Ferrix needs to start or to reach the admin pages, such as the database, addresses, a TLS certificate, the public URL and the trusted proxies. Every other value that can be changed for the whole instance is an instance setting in the database and takes effect without a restart ([ADR-0017](adr/0017-settings-change-while-ferrix-runs.md)).
 - Instance settings have a default and a recommended range. A value outside the range is saved with a warning; only a value without meaning is refused.
 - `ferrix settings reset <name>` puts a setting back to its default while Ferrix runs.
 - Among the instance settings are the password rules, the duration of sessions, the limits for failed sign-ins and the retention of the audit log. Templates for the password rules, such as NIST SP 800-63B-4, only fill in the form.
@@ -313,7 +313,7 @@ In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#iss
 
 - The recommended way is the container image with the provided Compose file, which includes PostgreSQL. Binaries are available for other setups.
 - Ferrix serves plain HTTP behind a reverse proxy, or TLS itself with a given certificate and key. The Compose file includes Caddy as an example.
-- Configuration is a TOML file; every value can be overridden by an environment variable. It is limited to what the start needs, see [Settings](#settings).
+- Configuration is a TOML file; every value can be overridden by an environment variable. What belongs in it is described under [Settings](#settings).
 - The public URL has to be `https`, except for localhost. A reverse proxy that handles TLS may talk plain HTTP to Ferrix.
 - `X-Forwarded-For` counts only if the connection comes from a trusted proxy. By default there is none.
 - Migrations run at start-up. There is no downgrade; the way back is a backup.
@@ -325,3 +325,4 @@ In the [first measurement](https://github.com/LouisSchmieder/ferrix/issues/3#iss
 | Question | Settled in |
 |---|---|
 | How are comments carried over when the commented line changes? | E2.2 |
+| Which crate owns the table of instance settings? | [#138](https://github.com/LouisSchmieder/ferrix/issues/138) |

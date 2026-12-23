@@ -6,6 +6,6 @@ Ferrix has to be secure without an external identity provider. v1 therefore incl
 
 External identities are never linked to existing users by email address, because a foreign provider could take over accounts that way. Users link them in their profile.
 
-The table of users holds no credentials. Each kind of identity has a table of its own, starting with the password; passkeys and external identities add theirs. There is no general table for all kinds, because they share hardly any columns. In the code of `ferrix-accounts`, signing in sits behind the term identity, so that a new kind changes neither users nor sessions.
+The table of users holds no credentials. Each kind of identity has a table of its own, starting with the password; passkeys and external identities add theirs. There is no general table for all kinds, because they share hardly any columns. In the code of `ferrix-accounts`, signing in sits behind the term identity, so that a new kind does not change the table of users.
 
 A user can have several email addresses, one of them primary. Ferrix does not confirm them, so an address never proves who someone is.
