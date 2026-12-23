@@ -374,7 +374,7 @@ impl Worker {
     ) -> Result<(), sqlx::Error> {
         if !unanswered.is_empty() {
             for job in self.find_unanswered(unanswered).await? {
-                log_abandoned(job.id, &job.kind, job.attempts);
+                log_abandoned(&job);
             }
             unanswered.clear();
         }
@@ -387,7 +387,8 @@ impl Worker {
                     .fetch_one(&mut *connection)
                     .await?;
                 marker = Some(chosen);
-                sqlx::query!(
+                sqlx::query_as!(
+                    AbandonedJob,
                     r#"WITH abandoned AS MATERIALIZED (
                        SELECT id FROM jobs
                        WHERE failed_at IS NULL
@@ -426,7 +427,7 @@ impl Worker {
             }
         };
         for job in abandoned {
-            log_abandoned(job.id, &job.kind, job.attempts);
+            log_abandoned(&job);
         }
         Ok(())
     }
@@ -435,7 +436,8 @@ impl Worker {
     ///
     /// A try that is still running holds the locks of the jobs it fails. Locking the abandoned
     /// jobs waits for it, and PostgreSQL then checks the condition again against the stored row,
-    /// which carries the marker if the try succeeded.
+    /// which carries the marker if the try succeeded. A try that takes its locks only after the
+    /// lookup, because its update was still on the way, is not logged.
     async fn find_unanswered(&self, markers: &[Uuid]) -> Result<Vec<AbandonedJob>, sqlx::Error> {
         let candidates = self
             .database
@@ -516,11 +518,11 @@ struct AbandonedJob {
     attempts: i32,
 }
 
-fn log_abandoned(id: i64, kind: &str, attempts: i32) {
+fn log_abandoned(job: &AbandonedJob) {
     error!(
-        id,
-        kind,
-        attempts,
+        id = job.id,
+        kind = job.kind,
+        attempts = job.attempts,
         error = ABANDONED,
         "a job finally failed"
     );
