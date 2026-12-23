@@ -5,7 +5,7 @@ argument-hint: "#<number>"
 disable-model-invocation: true
 ---
 
-Implement the tickets of epic `#<number>` from the arguments. You are the coordinator: implementer agents build the tickets by `.claude/skills/ticket/SKILL.md`, and you do its steps 2, 7 and 8 for each of them. There is no integration branch: every ticket gets its own branch from `main` and its own pull request, and only the maintainer merges.
+Implement the tickets of epic `#<number>` from the arguments. You are the coordinator: implementer agents build the tickets by `.claude/skills/ticket/SKILL.md`, and you do its steps 2 and 7–9 for each of them. There is no integration branch: every ticket gets its own branch from `main` and its own pull request, and only the maintainer merges.
 
 ## Steps
 
@@ -15,7 +15,7 @@ Implement the tickets of epic `#<number>` from the arguments. You are the coordi
 
 3. **Implement.** Start one implementer agent per ticket in the background, each in a worktree of its own. Its prompt names the issue, the maintainer's decisions, the tickets beside it and the files they share, which it changes only by adding to them, and that it follows steps 1 and 3–6 of `.claude/skills/ticket/SKILL.md`.
 
-4. **Review.** When an implementer reports, ask the maintainer about the decisions in its report and do step 7 of `/ticket` at the same time. Send findings and answers that need a change to the ticket's implementer, which fixes them and repeats step 5; review the fix as step 7 says, then do step 8. A notification that an agent is still waiting, without a report, needs no message to the maintainer.
+4. **Review.** When an implementer reports, ask the maintainer about the decisions in its report and do step 7 of `/ticket` at the same time. Send findings and answers that need a change to the ticket's implementer, which fixes them and repeats step 5; review the fix as step 7 says, then do steps 8 and 9. Show each ticket as soon as its review is done, without waiting for the others, and name the ticket with every link. A notification that an agent is still waiting, without a report, needs no message to the maintainer.
 
 5. **Merge.** Wait for the maintainer's merges with `gh event listen --resource <pull request URL> --event com.github.pull_request.state.changed.v1`, in the background, one for each open pull request. After a merge, have the implementer of each open pull request that conflicts rebase it onto `main` and mark it a draft again; a fresh reviewer checks only the resolution before it is ready again. Remove the worktree of the merged ticket. Go back to step 1 for tickets the merge unblocked.
 
