@@ -176,7 +176,7 @@ scripts/build-design-book
 cargo leptos build
 ```
 
-Then, with the PostgreSQL from above:
+Then, with the PostgreSQL from above and `sqlx-cli` as described under "Database queries":
 
 ```sh
 cd tests/browser
@@ -208,6 +208,8 @@ Both version numbers must match `@playwright/test` in `package.json`. Podman lim
 `scripts/check` does not cover `tests/browser`, so that Node stays optional; only CI runs the type check and the tests.
 
 Every run starts the server and serves the design book below `/ferrix/`, as GitHub Pages does, each on a free port, so runs in several worktrees can go at the same time and each tests its own build. To test a server or a design book that is already running instead, give its address, such as `FERRIX_TEST_SERVER=http://127.0.0.1:3000` or `FERRIX_TEST_DESIGN_BOOK=http://127.0.0.1:8000/ferrix/`. `npm test -- --ui` shows the tests step by step. CI keeps the traces of failed tests as the artifact `browser-test-results-<browser>`; `npx playwright show-trace <file>` opens one.
+
+The server of a run uses a database of the run's own, which the run creates with `cargo sqlx database create` and drops when it ends, also after failed tests or Ctrl+C, so runs with different migrations do not affect each other and the development database stays untouched. It lies on the PostgreSQL that `FERRIX_TEST_DATABASE_URL` points to, as for the Rust tests, by default the one from above, and its name starts with `ferrix_browser_`. Only a run that is killed outright leaves it behind; `DROP DATABASE` removes it.
 
 ### Database queries
 

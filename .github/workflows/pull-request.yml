@@ -166,6 +166,8 @@ jobs:
         with:
           name: browser
       - uses: ./.github/actions/install-cargo-leptos
+      # Each run creates and drops a database of its own with it.
+      - uses: ./.github/actions/install-sqlx-cli
       - run: docker compose up --detach --wait
       - run: scripts/build-design-book
       # Afterwards, because both write the assets to `target/site`. A development build, because only
@@ -195,6 +197,22 @@ jobs:
           curl --silent --fail --retry 20 --retry-connrefused --retry-delay 1 --retry-max-time 20 \
             --output /dev/null http://127.0.0.1:3100/ --output /dev/null http://127.0.0.1:3101/
           npm test -- --project "$BROWSER"
+      # Also after failed tests. The development database from `compose.yaml` must stay empty, and the run
+      # must have dropped its own.
+      - name: Check that the tests left no database behind
+        if: ${{ !cancelled() }}
+        run: |
+          query() { docker compose exec -T postgres psql --username ferrix --dbname ferrix --no-align --tuples-only --command "$1"; }
+          left="$(query "SELECT datname FROM pg_database WHERE datname LIKE 'ferrix_browser_%'")" || exit 1
+          tables="$(query "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")" || exit 1
+          if [[ -n "$left" ]]; then
+            echo "::error::The browser tests left the database ${left//$'\n'/, } behind."
+            exit 1
+          fi
+          if [[ -n "$tables" ]]; then
+            echo "::error::The browser tests created tables in the development database: ${tables//$'\n'/, }."
+            exit 1
+          fi
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
