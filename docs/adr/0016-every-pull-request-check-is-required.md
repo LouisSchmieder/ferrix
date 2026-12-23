@@ -13,4 +13,4 @@ The browser tests check what the design system promises: WCAG 2.2 AA with axe, k
 
 - A pull request waits for the slowest job, currently the browser tests in Firefox at about 10 minutes.
 - A job that fails because of the runner, such as a slow download of a browser's dependencies, blocks the merge until it is re-run. It is never a reason to merge without it.
-- A new job in the pull request workflow becomes a required check in the ruleset of `main` in the same step. A renamed job, including the browser names of the matrix, needs the ruleset changed as well, or pull requests wait for a check that never reports.
+- A new job in the pull request workflow becomes a required check in the ruleset of `main` right after the merge that adds it; required before, every other pull request would wait for it. `scripts/check-required-checks` reminds of it. A renamed job, including the browser names of the matrix, needs the ruleset changed as well, or pull requests wait for a check that never reports.

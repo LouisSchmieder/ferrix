@@ -158,7 +158,7 @@ The GitHub Actions workflows are checked with [actionlint](https://github.com/rh
 actionlint
 ```
 
-`scripts/check-required-checks` compares the jobs of `.github/workflows/pull-request.yml` with the required checks of `main`. It reads them with `gh` and needs [yq](https://github.com/mikefarah/yq) in the version pinned in `.github/actions/install-yq/action.yml`. A required check that no job reports fails it. A job that is not required yet is only a notice, because the ruleset can only change after the merge. Add it to the ruleset then: on `main`, `--strict` fails until it is there.
+`scripts/check-required-checks` compares the jobs of `.github/workflows/pull-request.yml` with the required checks of `main`. It reads them with `gh` and needs [yq](https://github.com/mikefarah/yq) in the version pinned in `.github/actions/install-yq/action.yml`. A required check that no job reports fails it. A job that is not required yet is only a notice, which `scripts/check` does not show, because the ruleset can only change after the merge. Add it to the ruleset right after the merge: on `main`, `--strict` fails until it is there.
 
 CI also limits the size of WASM and JavaScript and reports the memory of an idle server. Both can be measured after a release build, with the PostgreSQL from above. `scripts/check-budgets` contains the limits:
 

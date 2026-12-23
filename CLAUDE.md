@@ -8,7 +8,7 @@ The project language is English: code, comments, docs, issues, branches, commits
 
 `scripts/check` must pass. It runs the checks that the changes on the branch affect; CI runs all of them, as does `scripts/check --all`.
 
-It needs `git`, `jq` and a running PostgreSQL. If the database is missing, start it with `docker compose up --detach --wait`; report checks you could not run.
+It needs `git`, `jq` and a running PostgreSQL, and for changes to `.github/workflows/` also `gh`, logged in, and `yq` in the version pinned in `.github/actions/install-yq/action.yml`. If the database is missing, start it with `docker compose up --detach --wait`; report checks you could not run.
 
 To run the server against that database, set `FERRIX_DATABASE_URL=postgres://ferrix:ferrix@127.0.0.1:5432/ferrix`. The tests do not use this variable.
 
