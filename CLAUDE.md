@@ -46,13 +46,7 @@ Every text in the UI goes through a translation key. See "Translations" in `docs
 
 ### Implementing a ticket
 
-`/implement #<number>` is the whole instruction. It covers these steps without asking:
-
-1. Before the first change, create the branch `<type>/<number>-<short-name>` from an up-to-date `main`, such as `feat/30-health-endpoint`.
-2. Test at the seams given by the matching level under "Testing" in `docs/architecture.md`. They count as agreed. Ask only if no level fits.
-3. After the commit, push the branch and open a pull request with `Closes #<number>` in the description. If the issue names anything to do or check after the merge, under any heading, write `Refs #<number>` instead and close the issue once that is done. `scripts/wait-for-ci` waits for the checks of the pushed commit.
-
-`/implement-spec #<epic>` follows the same steps for each ticket: one branch and one pull request per ticket, without an integration branch. A ticket blocked by another starts from `main` after the maintainer has merged the blocking one.
+`/ticket #<number>` implements one issue and `/epic #<number>` all tickets of an epic, one branch and one pull request per ticket. They replace `mattpocock-skills:implement` and `mattpocock-skills:implement-spec` in this repository. An agent settles no non-trivial decision alone, such as design, data model or architecture: the maintainer decides before the work starts and before a pull request is ready. The steps are in `.claude/skills/ticket/SKILL.md` and `.claude/skills/epic/SKILL.md`.
 
 ## Risk areas
 
