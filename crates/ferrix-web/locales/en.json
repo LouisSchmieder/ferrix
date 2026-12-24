@@ -16,6 +16,10 @@
     "mode_light": "Light",
     "mode_dark": "Dark"
   },
+  "copy_field": {
+    "copy": "Copy",
+    "copied": "Copied"
+  },
   "invitation": {
     "breadcrumb": "Invitation",
     "title": "Create your account",

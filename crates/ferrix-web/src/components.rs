@@ -5,27 +5,34 @@
 
 mod badge;
 mod button;
+mod card;
 mod confirm_dialog;
 mod dropdown_menu;
 mod empty_state;
 mod form;
 mod icon;
+mod icon_button;
 mod link;
 mod notice;
+mod spinner;
 mod table;
 mod tabs;
 
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonVariant};
+pub use card::{Card, CardFooter};
 pub use confirm_dialog::ConfirmDialog;
 pub use dropdown_menu::{DropdownMenu, MenuLink};
 pub use empty_state::EmptyState;
 pub use form::{
-    Checkbox, Select, SelectOption, TextArea, TextField, TextFieldKind, TextFieldProps,
+    Checkbox, CopyField, CopyFieldTexts, Select, SelectOption, Switch, TextArea, TextField,
+    TextFieldKind, TextFieldProps,
 };
 pub use icon::{Icon, IconName};
+pub use icon_button::IconButton;
 pub use link::{Link, LinkVariant};
 pub use notice::{Notice, NoticeVariant};
+pub use spinner::Spinner;
 pub use table::Table;
 pub use tabs::{Tab, Tabs};
 

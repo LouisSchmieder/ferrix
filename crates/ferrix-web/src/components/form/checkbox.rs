@@ -1,8 +1,9 @@
 use leptos::prelude::*;
 
-use super::{Description, LABEL};
+use super::{Description, TOGGLE, toggle};
 
-/// A native checkbox with its label to the right, for a choice between yes and no.
+/// A native checkbox with its label to the right, for a choice between yes and no, such as agreeing
+/// to something. For turning something on and off, use a [`Switch`](super::Switch).
 #[component]
 pub fn Checkbox(
     /// Unique on the page.
@@ -29,28 +30,28 @@ pub fn Checkbox(
     disabled: bool,
 ) -> impl IntoView {
     let description = Description::new(&id, help, error);
-    view! {
-        <div class="flex w-full max-w-sm items-start gap-2">
-            <input
-                id=id.clone()
-                r#type="checkbox"
-                name=name
-                value=value
-                checked=checked
-                disabled=disabled
-                aria-describedby=description.ids()
-                aria-invalid=description.invalid()
-                class="mt-0.5 size-4 shrink-0 accent-accent disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            <div class="flex flex-col gap-1">
-                <label for=id class=LABEL>
-                    {label}
-                </label>
-                {description.view()}
-            </div>
-        </div>
-    }
+    let class = format!(
+        "mt-px grid size-4.5 place-items-center rounded-[5px] {TOGGLE} {} {CHECK_MARK}",
+        description.border()
+    );
+    let input = view! {
+        <input
+            id=id.clone()
+            r#type="checkbox"
+            name=name
+            value=value
+            checked=checked
+            disabled=disabled
+            aria-describedby=description.ids()
+            aria-invalid=description.invalid()
+            class=class
+        />
+    };
+    toggle(id, label, description, input)
 }
+
+/// The check mark: two edges of a box, turned. Being edges, it also shows with forced colours.
+const CHECK_MARK: &str = "before:-mt-0.5 before:h-1.5 before:w-2.5 before:scale-0 before:-rotate-45 before:border-b-2 before:border-l-2 before:border-accent-fg before:transition checked:before:scale-100";
 
 #[cfg(all(test, feature = "ssr"))]
 mod tests {

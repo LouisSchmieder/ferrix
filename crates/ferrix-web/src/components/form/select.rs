@@ -1,6 +1,7 @@
 use leptos::prelude::*;
 
-use super::{CONTROL, Description, FIELD, LABEL};
+use super::{CONTROL, Description, FIELD, LABEL, LINE};
+use crate::components::icon::{Icon, IconName};
 
 /// One choice of a [`Select`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,7 +21,8 @@ impl SelectOption {
     }
 }
 
-/// A native `<select>` with its label, for one of a few known choices.
+/// A native `<select>` with its label, for one of a few known choices. Chrome and Safari also show the
+/// open list in our design; Firefox shows its own list, because it cannot style it yet.
 #[component]
 pub fn Select(
     /// Unique on the page.
@@ -46,7 +48,10 @@ pub fn Select(
     disabled: bool,
 ) -> impl IntoView {
     let description = Description::new(&id, help, error);
-    let class = format!("h-9 {CONTROL} {}", description.border());
+    let class = format!(
+        "select-list truncate pr-9 pl-3 {LINE} {CONTROL} {}",
+        description.border()
+    );
     let options = options
         .into_iter()
         .map(|option| {
@@ -63,16 +68,22 @@ pub fn Select(
             <label for=id.clone() class=LABEL>
                 {label}
             </label>
-            <select
-                id=id
-                name=name
-                disabled=disabled
-                aria-describedby=description.ids()
-                aria-invalid=description.invalid()
-                class=class
-            >
-                {options}
-            </select>
+            <div class="relative">
+                <select
+                    id=id
+                    name=name
+                    disabled=disabled
+                    aria-describedby=description.ids()
+                    aria-invalid=description.invalid()
+                    class=class
+                >
+                    {options}
+                </select>
+                // Clicks go through the icon to the field.
+                <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-text-muted">
+                    <Icon name=IconName::ChevronDown/>
+                </span>
+            </div>
             {description.view()}
         </div>
     }

@@ -51,7 +51,7 @@ test("a text area shows its value as the server sent it, escaped and without a n
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("a form of every kind of field can be filled in and sent with the keyboard", async ({ page }) => {
+  test("a form of every kind of field can be filled in and sent with the keyboard", async ({ page, browserName }) => {
     await page.goto(DESIGN_BOOK + "text-field/in-form/");
     const focused = page.locator(":focus");
 
@@ -71,11 +71,24 @@ test.describe("without JavaScript", () => {
 
     await page.keyboard.press("Tab");
     await expect(focused).toHaveAccessibleName("Role");
+    // The arrows choose at once in Firefox, whose own list Playwright cannot reach. The other two
+    // open our list, in which Enter chooses.
+    const inOurList = browserName !== "firefox";
+    if (inOurList) {
+      await page.keyboard.press("Space");
+    }
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
+    if (inOurList) {
+      await page.keyboard.press("Enter");
+    }
 
     await page.keyboard.press("Tab");
     await expect(focused).toHaveAccessibleName("Notify me");
+    await page.keyboard.press("Space");
+
+    await page.keyboard.press("Tab");
+    await expect(focused).toHaveAccessibleName("Squash commits");
     await page.keyboard.press("Space");
 
     await page.keyboard.press("Tab");
@@ -89,6 +102,7 @@ test.describe("without JavaScript", () => {
       ["message", "Hello\r\nthere"],
       ["role", "developer"],
       ["notify", "on"],
+      ["squash", "on"],
     ]);
   });
 });

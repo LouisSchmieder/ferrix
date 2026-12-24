@@ -448,9 +448,10 @@ fn the_start_page_shows_no_english_text_in_the_pseudo_language() {
     let english = start_page_in(&server, "en");
     let pseudo = start_page_in(&server, "en-XA");
 
+    // The start page contains no field with a copy button; the component has a test of its own.
     let texts = english_texts()
         .into_iter()
-        .filter(|(key, _)| !key.starts_with("invitation."));
+        .filter(|(key, _)| !key.starts_with("invitation.") && !key.starts_with("copy_field."));
     assert_translated(texts, &english, &pseudo);
 }
 

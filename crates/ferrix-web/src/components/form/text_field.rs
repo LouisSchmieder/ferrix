@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 
-use super::{CONTROL, Description, FIELD, LABEL};
+use super::{CONTROL, Description, FIELD, LABEL, LINE};
 
 /// What a [`TextField`] takes, which decides the keyboard on phones and what browsers check.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,7 +51,7 @@ pub fn TextField(
     disabled: bool,
 ) -> impl IntoView {
     let description = Description::new(&id, help, error);
-    let class = format!("h-9 {CONTROL} {}", description.border());
+    let class = format!("px-3 {LINE} {CONTROL} {}", description.border());
     view! {
         <div class=FIELD>
             <label for=id.clone() class=LABEL>

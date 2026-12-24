@@ -3,18 +3,22 @@ use leptos::prelude::*;
 /// How a [`Link`] stands out from the text around it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LinkVariant {
-    /// In the accent colour and underlined, for links in running text.
+    /// Underlined, for links in running text: they have the colour of the text, so nothing else
+    /// tells them apart from it.
     #[default]
     Standard,
-    /// In the colour of the text, underlined only on hover, for lists and navigation.
+    /// Underlined only on hover. Only for navigation and lists, whose place shows that they are
+    /// links.
     Quiet,
 }
 
 impl LinkVariant {
     fn class(self) -> &'static str {
         match self {
-            Self::Standard => "text-accent underline underline-offset-2 hover:decoration-2",
-            Self::Quiet => "text-text no-underline hover:underline underline-offset-2",
+            Self::Standard => {
+                "rounded-sm text-accent underline decoration-1 underline-offset-3 transition-[text-decoration-thickness] hover:decoration-2"
+            }
+            Self::Quiet => "rounded-sm text-text no-underline underline-offset-3 hover:underline",
         }
     }
 }
@@ -31,7 +35,7 @@ pub fn Link(
 ) -> impl IntoView {
     // The current page is shown as text, and following the link again does nothing new.
     let class = if current {
-        "font-medium text-text no-underline"
+        "rounded-sm font-medium text-text no-underline"
     } else {
         variant.class()
     };

@@ -2,7 +2,8 @@ use leptos::prelude::*;
 
 use super::{CONTROL, Description, FIELD, LABEL};
 
-/// A native `<textarea>` with its label, for text over several lines.
+/// A native `<textarea>` with its label, for text over several lines. It grows with its text up to a
+/// limit and scrolls beyond it.
 #[component]
 pub fn TextArea(
     /// Unique on the page.
@@ -26,7 +27,10 @@ pub fn TextArea(
     disabled: bool,
 ) -> impl IntoView {
     let description = Description::new(&id, help, error);
-    let class = format!("min-h-24 py-2 {CONTROL} {}", description.border());
+    let class = format!(
+        "field-sizing-content max-h-100 min-h-24 px-3 py-2 {CONTROL} {}",
+        description.border()
+    );
     view! {
         <div class=FIELD>
             <label for=id.clone() class=LABEL>
