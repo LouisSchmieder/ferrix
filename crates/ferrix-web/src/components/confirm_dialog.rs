@@ -81,8 +81,9 @@ mod tests {
     use super::*;
     use crate::components::tests::html;
 
+    /// The HTML without the empty comments that Leptos puts where nothing is shown.
     fn dialog(danger: bool) -> String {
-        html(|| {
+        let html = html(|| {
             view! {
                 <ConfirmDialog
                     id="delete-project"
@@ -96,7 +97,8 @@ mod tests {
                     "This cannot be undone."
                 </ConfirmDialog>
             }
-        })
+        });
+        html.replace("<!>", "")
     }
 
     /// The start tag of the first element that contains the text, with its attributes.

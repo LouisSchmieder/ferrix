@@ -9,6 +9,8 @@ pub enum IconName {
     Info,
     Warning,
     ChevronDown,
+    Copy,
+    Loader,
 }
 
 impl IconName {
@@ -28,6 +30,11 @@ impl IconName {
                 r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#
             }
             Self::ChevronDown => r#"<path d="m6 9 6 6 6-6"/>"#,
+            Self::Copy => {
+                r#"<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>"#
+            }
+            // `loader-circle`
+            Self::Loader => r#"<path d="M21 12a9 9 0 1 1-6.219-8.56"/>"#,
         }
     }
 }

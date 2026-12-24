@@ -40,9 +40,12 @@ tower-http = { version = "0.7.1", features = ["fs", "set-header"], optional = tr
 tracing = { version = "0.1.45", optional = true }
 wasm-bindgen = { version = "0.2.129", optional = true }
 web-sys = { version = "0.3.107", features = [
+    "Clipboard",
     "Document",
     "Element",
+    "HtmlInputElement",
     "HtmlSelectElement",
+    "Navigator",
     "Storage",
     "Window",
 ], optional = true }

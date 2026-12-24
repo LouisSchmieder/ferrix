@@ -159,11 +159,19 @@ pub const CONTRASTS: &[ContrastPair] = &[
     pair("text-muted", SURFACES, ContrastKind::Text),
     pair("accent", SURFACES, ContrastKind::Text),
     pair("accent", &["accent-soft"], ContrastKind::Text),
-    pair("accent-fg", &["accent-bg"], ContrastKind::Text),
+    pair(
+        "accent-fg",
+        &["accent-bg", "accent-bg-hover"],
+        ContrastKind::Text,
+    ),
     pair("accent-bg", SURFACES, ContrastKind::Shape),
     pair("focus", SURFACES, ContrastKind::Shape),
     pair("focus", STATUS_BACKGROUNDS, ContrastKind::Shape),
-    pair("border-strong", &["page", "panel"], ContrastKind::Shape),
+    pair(
+        "border-strong",
+        &["page", "panel", "panel-subtle"],
+        ContrastKind::Shape,
+    ),
     pair(
         "border",
         &["page", "panel", "panel-subtle"],
@@ -171,7 +179,11 @@ pub const CONTRASTS: &[ContrastPair] = &[
     ),
     pair("success-fg", &["success-bg"], ContrastKind::Text),
     pair("success-fg", SURFACES, ContrastKind::Text),
-    pair("failure-fg", &["failure-bg"], ContrastKind::Text),
+    pair(
+        "failure-fg",
+        &["failure-bg", "failure-bg-hover"],
+        ContrastKind::Text,
+    ),
     pair("failure-fg", SURFACES, ContrastKind::Text),
     pair("pending-fg", &["pending-bg"], ContrastKind::Text),
     pair("pending-fg", SURFACES, ContrastKind::Text),
@@ -259,6 +271,7 @@ const COLOURS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("color-accent", "Links and the current tab"),
             ("color-accent-bg", "The main button"),
+            ("color-accent-bg-hover", "The main button under the pointer"),
             ("color-accent-fg", "Text on the main button"),
             ("color-accent-soft", "Behind an avatar"),
             ("color-focus", "The keyboard focus"),
@@ -272,6 +285,10 @@ const COLOURS: &[(&str, &[(&str, &str)])] = &[
             ("color-success-bg", "Behind Passed"),
             ("color-failure-fg", "Failed, and errors"),
             ("color-failure-bg", "Behind Failed"),
+            (
+                "color-failure-bg-hover",
+                "A danger button under the pointer",
+            ),
             ("color-pending-fg", "Running, and warnings"),
             ("color-pending-bg", "Behind Running"),
             ("color-info-fg", "Information"),

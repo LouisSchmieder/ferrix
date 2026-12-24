@@ -2,6 +2,7 @@
 //! none. The foundations, which the components are made of, come first. The texts in examples are
 //! English sample content, see `docs/architecture.md`.
 
+use ferrix_web::Locale;
 use ferrix_web::components::*;
 use leptos::prelude::*;
 
@@ -41,13 +42,18 @@ pub fn components() -> Vec<Component> {
     vec![
         foundations(),
         button(),
+        icon_button(),
         link(),
         icon(),
+        spinner(),
+        card(),
         badge(),
         text_field(),
         text_area(),
         select(),
         checkbox(),
+        switch(),
+        copy_field(),
         dropdown_menu(),
         tabs(),
         confirm_dialog(),
@@ -83,6 +89,16 @@ fn button() -> Component {
                 },
             },
             Example {
+                slug: "ghost",
+                title: "Ghost",
+                view: || {
+                    view! {
+                        <Button variant=ButtonVariant::Ghost>"Show more"</Button>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
                 slug: "disabled",
                 title: "Disabled",
                 view: || {
@@ -90,6 +106,147 @@ fn button() -> Component {
                         <Button variant=ButtonVariant::Primary disabled=true>"Merge"</Button>
                         <Button disabled=true>"Cancel"</Button>
                         <Button variant=ButtonVariant::Danger disabled=true>"Delete project"</Button>
+                        <Button variant=ButtonVariant::Ghost disabled=true>"Show more"</Button>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "loading",
+                title: "Loading",
+                view: || {
+                    view! {
+                        <Button variant=ButtonVariant::Primary loading=true>"Merging"</Button>
+                        <Button loading=true>"Checking"</Button>
+                        <Button variant=ButtonVariant::Danger loading=true>"Deleting"</Button>
+                        <Button variant=ButtonVariant::Ghost loading=true>"Loading more"</Button>
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn icon_button() -> Component {
+    Component {
+        name: "IconButton",
+        slug: "icon-button",
+        examples: vec![
+            Example {
+                slug: "ghost",
+                title: "Ghost",
+                view: || {
+                    view! {
+                        <IconButton label="Close">
+                            <Icon name=IconName::Cross/>
+                        </IconButton>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "variants",
+                title: "With the other variants",
+                view: || {
+                    view! {
+                        <IconButton label="Approve" variant=ButtonVariant::Primary>
+                            <Icon name=IconName::Check/>
+                        </IconButton>
+                        <IconButton label="Copy" variant=ButtonVariant::Secondary>
+                            <Icon name=IconName::Copy/>
+                        </IconButton>
+                        <IconButton label="Remove" variant=ButtonVariant::Danger>
+                            <Icon name=IconName::Cross/>
+                        </IconButton>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "disabled",
+                title: "Disabled",
+                view: || {
+                    view! {
+                        <IconButton label="Close" disabled=true>
+                            <Icon name=IconName::Cross/>
+                        </IconButton>
+                        <IconButton label="Copy" variant=ButtonVariant::Secondary disabled=true>
+                            <Icon name=IconName::Copy/>
+                        </IconButton>
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn spinner() -> Component {
+    Component {
+        name: "Spinner",
+        slug: "spinner",
+        examples: vec![Example {
+            slug: "standard",
+            title: "Standard",
+            view: || {
+                view! {
+                    <Spinner label="Loading the changes"/>
+                }
+                .into_any()
+            },
+        }],
+    }
+}
+
+fn card() -> Component {
+    Component {
+        name: "Card",
+        slug: "card",
+        examples: vec![
+            Example {
+                slug: "content",
+                title: "Content only",
+                view: || {
+                    view! {
+                        <Card>
+                            <p>"The pipeline has not started yet."</p>
+                        </Card>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "actions",
+                title: "With a title, a description and actions",
+                view: || {
+                    view! {
+                        <Card title="Leave the project" description="You lose access to acme/backend.">
+                            <p>"A maintainer can add you again at any time."</p>
+                            <CardFooter slot>
+                                <Button>"Cancel"</Button>
+                                <Button variant=ButtonVariant::Danger>"Leave"</Button>
+                            </CardFooter>
+                        </Card>
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "form",
+                title: "With a form",
+                view: || {
+                    view! {
+                        <form method="get">
+                            <Card title="Merge requests" description="Applies to new merge requests.">
+                                <TextField id="card-branch" name="branch" label="Target branch" value="main"/>
+                                <Select id="card-role" name="role" label="Who may merge" options=roles() value="maintainer"/>
+                                <Switch id="card-squash" name="squash" label="Squash commits" checked=true/>
+                                <CardFooter slot>
+                                    <Button variant=ButtonVariant::Primary submit=true>"Save"</Button>
+                                </CardFooter>
+                            </Card>
+                        </form>
                     }
                     .into_any()
                 },
@@ -114,6 +271,8 @@ fn icon() -> Component {
                         <Icon name=IconName::Info/>
                         <Icon name=IconName::Warning/>
                         <Icon name=IconName::ChevronDown/>
+                        <Icon name=IconName::Copy/>
+                        <Icon name=IconName::Loader/>
                     }
                     .into_any()
                 },
@@ -294,6 +453,7 @@ fn text_field() -> Component {
                                 options=roles()
                             />
                             <Checkbox id="form-notify" name="notify" label="Notify me"/>
+                            <Switch id="form-squash" name="squash" label="Squash commits"/>
                             <Button submit=true>"Send"</Button>
                         </form>
                     }
@@ -335,6 +495,21 @@ fn text_area() -> Component {
                             label="Description"
                             value="Shows </textarea> in comments as text.\nDeployed on every merge."
                             help="Shown on the page of the project."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "long",
+                title: "With a long text",
+                view: || {
+                    view! {
+                        <TextArea
+                            id="text-area-long"
+                            name="description"
+                            label="Description"
+                            value="The backend of the shop.\n".repeat(30)
                         />
                     }
                     .into_any()
@@ -421,6 +596,27 @@ fn select() -> Component {
                             options=roles()
                             value="developer"
                             help="Decides what the member may do."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "long",
+                title: "With a long choice",
+                view: || {
+                    view! {
+                        <Select
+                            id="select-long"
+                            name="project"
+                            label="Project"
+                            options=vec![
+                                SelectOption::new(
+                                    "1",
+                                    "acme/platform/payments/reconciliation-service-for-monthly-statements",
+                                ),
+                                SelectOption::new("2", "acme/backend"),
+                            ]
                         />
                     }
                     .into_any()
@@ -539,7 +735,109 @@ fn checkbox() -> Component {
                     .into_any()
                 },
             },
+            Example {
+                slug: "error-checked",
+                title: "Checked, with an error",
+                view: || {
+                    view! {
+                        <Checkbox
+                            id="checkbox-error-checked"
+                            name="admin"
+                            label="Give admin rights"
+                            checked=true
+                            error="Only an instance admin can give admin rights."
+                        />
+                    }
+                    .into_any()
+                },
+            },
         ],
+    }
+}
+
+fn switch() -> Component {
+    Component {
+        name: "Switch",
+        slug: "switch",
+        examples: vec![
+            Example {
+                slug: "off",
+                title: "Off",
+                view: || {
+                    view! {
+                        <Switch
+                            id="switch-off"
+                            name="squash"
+                            label="Squash commits"
+                            help="Every merge request becomes a single commit."
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "on",
+                title: "On",
+                view: || {
+                    view! {
+                        <Switch
+                            id="switch-on"
+                            name="squash"
+                            label="Squash commits"
+                            help="Every merge request becomes a single commit."
+                            checked=true
+                        />
+                    }
+                    .into_any()
+                },
+            },
+            Example {
+                slug: "disabled",
+                title: "Disabled",
+                view: || {
+                    view! {
+                        <Switch
+                            id="switch-disabled"
+                            name="squash"
+                            label="Squash commits"
+                            help="Every merge request becomes a single commit."
+                            disabled=true
+                        />
+                        <Switch
+                            id="switch-disabled-on"
+                            name="protected"
+                            label="Protect the default branch"
+                            checked=true
+                            disabled=true
+                        />
+                    }
+                    .into_any()
+                },
+            },
+        ],
+    }
+}
+
+fn copy_field() -> Component {
+    Component {
+        name: "CopyField",
+        slug: "copy-field",
+        examples: vec![Example {
+            slug: "link",
+            title: "A link",
+            view: || {
+                view! {
+                    <CopyField
+                        id="copy-field-link"
+                        label="Invitation link"
+                        value="https://ferrix.example/-/invitation/4f1c2a90b7de4e55a3c8"
+                        help="It works once and expires in 7 days."
+                        texts=CopyFieldTexts::new(Locale::en)
+                    />
+                }
+                .into_any()
+            },
+        }],
     }
 }
 

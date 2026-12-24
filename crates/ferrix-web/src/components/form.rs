@@ -3,12 +3,16 @@
 //! caller gives each field an `id` that is unique on the page; the texts get ids derived from it.
 
 mod checkbox;
+mod copy_field;
 mod select;
+mod switch;
 mod text_area;
 mod text_field;
 
 pub use checkbox::Checkbox;
+pub use copy_field::{CopyField, CopyFieldTexts};
 pub use select::{Select, SelectOption};
+pub use switch::Switch;
 pub use text_area::TextArea;
 pub use text_field::{TextField, TextFieldKind, TextFieldProps};
 
@@ -50,7 +54,17 @@ impl Description {
         if self.error.is_some() {
             "border-failure-fg"
         } else {
-            "border-border-strong"
+            "border-border-strong hover:not-disabled:border-text-muted"
+        }
+    }
+
+    /// The border of a checkbox or switch, which takes the colour of its surface when checked, but
+    /// never hides an error.
+    fn toggle_border(&self) -> &'static str {
+        if self.error.is_some() {
+            "border-failure-fg"
+        } else {
+            "border-border-strong checked:border-accent-bg hover:not-disabled:not-checked:border-text-muted"
         }
     }
 
@@ -75,12 +89,39 @@ impl Description {
     }
 }
 
-/// The classes of a text field, text area and select, after those of its border.
-const CONTROL: &str = "w-full rounded-md border bg-panel px-3 text-text disabled:cursor-not-allowed disabled:opacity-50";
+/// The classes of a text field, text area and select, after those of its border and padding. The text
+/// is larger on touch screens, because iOS zooms into the page when a field with less than 16px gets
+/// the focus.
+const CONTROL: &str = "w-full rounded-md border bg-panel text-text shadow-sm transition pointer-coarse:text-lg disabled:cursor-not-allowed disabled:opacity-50";
+/// The height of a field with a single line, the same as that of a button.
+const LINE: &str = "h-9 pointer-coarse:h-10";
 /// The classes of the label above a field.
 const LABEL: &str = "font-medium";
 /// The classes around a label, its field and their texts.
-const FIELD: &str = "flex w-full max-w-sm flex-col gap-1";
+const FIELD: &str = "flex w-full max-w-sm flex-col gap-1.5";
+/// The classes of a checkbox and a switch, after those of their shape and border. On touch
+/// screens an invisible area of at least 40px around the control takes taps, too.
+const TOGGLE: &str = "relative shrink-0 appearance-none border bg-panel transition checked:bg-accent-bg disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-3";
+
+/// A checkbox or switch with its label and texts to the right.
+fn toggle(
+    id: String,
+    label: String,
+    description: Description,
+    input: impl IntoView,
+) -> impl IntoView {
+    view! {
+        <div class="flex w-full max-w-sm items-start gap-2.5">
+            {input}
+            <div class="flex flex-col gap-1">
+                <label for=id class=LABEL>
+                    {label}
+                </label>
+                {description.view()}
+            </div>
+        </div>
+    }
+}
 
 #[cfg(all(test, feature = "ssr"))]
 mod tests {

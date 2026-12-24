@@ -20,11 +20,12 @@
   --color-panel-subtle: light-dark(#f8f8f8, #1b1b1b);
   --color-hover: light-dark(#f1f1f1, #242424);
   --color-border: light-dark(#e2e2e2, #303030);
-  --color-border-strong: light-dark(#909090, #646464);
+  --color-border-strong: light-dark(#909090, #676767);
   --color-text: light-dark(#161616, #eeeeee);
   --color-text-muted: light-dark(#6c6c6c, #989898);
   --color-accent: light-dark(#161616, #eeeeee);
   --color-accent-bg: light-dark(#1d1d1d, #ebebeb);
+  --color-accent-bg-hover: light-dark(#343434, #d6d6d6);
   --color-accent-fg: light-dark(#fafafa, #161616);
   --color-accent-soft: light-dark(#f1f1f1, #242424);
   --color-focus: light-dark(#161616, #eeeeee);
@@ -32,6 +33,7 @@
   --color-success-bg: light-dark(#e0f7e5, #122f1b);
   --color-failure-fg: light-dark(#a11732, #ffa9ab);
   --color-failure-bg: light-dark(#ffebea, #44161a);
+  --color-failure-bg-hover: light-dark(#f8dadb, #532226);
   --color-pending-fg: light-dark(#774f00, #e9bb7c);
   --color-pending-bg: light-dark(#feeed8, #362407);
   --color-neutral-fg: light-dark(#6c6c6c, #989898);
@@ -117,6 +119,7 @@
     --color-text-muted: light-dark(#3b3b3b, #d9d9d9);
     --color-accent: light-dark(#000000, #ffffff);
     --color-accent-bg: light-dark(#000000, #ffffff);
+    --color-accent-bg-hover: light-dark(#262626, #d9d9d9);
     --color-accent-fg: light-dark(#ffffff, #000000);
     --color-accent-soft: light-dark(#e3e3e3, #262626);
     --color-focus: light-dark(#000000, #ffffff);
@@ -124,6 +127,7 @@
     --color-success-bg: light-dark(#e0f5e7, #00290f);
     --color-failure-fg: light-dark(#7a0019, #ffc7d0);
     --color-failure-bg: light-dark(#ffe5ea, #3d0010);
+    --color-failure-bg-hover: light-dark(#f4d3d9, #4d1020);
     --color-pending-fg: light-dark(#5a3300, #ffd98c);
     --color-pending-bg: light-dark(#fff0d1, #2e1d00);
     --color-neutral-fg: light-dark(#303030, #e0e0e0);
@@ -156,6 +160,11 @@
   :focus-visible {
     outline: var(--focus-width) solid var(--color-focus);
     outline-offset: var(--focus-offset);
+  }
+  /* The element that Leptos puts around an island takes no part in the layout, so that an island is
+     as wide as a component without one. */
+  leptos-island {
+    display: contents;
   }
 }
 
@@ -204,4 +213,94 @@
   animation-range:
     0 24px,
     calc(100% - 24px) 100%;
+}
+
+/* The transition of a button: its colours change as fast as those of other controls, and pressing it
+   moves it faster. */
+@utility transition-press {
+  transition-property: translate, color, background-color, border-color, box-shadow, opacity;
+  transition-duration: var(--transition-duration-fast), var(--transition-duration-normal),
+    var(--transition-duration-normal), var(--transition-duration-normal),
+    var(--transition-duration-normal), var(--transition-duration-normal);
+  transition-timing-function: var(--ease-out);
+}
+
+/* A `<select>` without the arrow of the browser, for which `Select` shows an icon. Where the browser
+   can style the open list, too, it looks like our menus; elsewhere, as in Firefox, it stays the list
+   of the browser. */
+@utility select-list {
+  appearance: none;
+  /* As a block with its text in the middle, a text that is too long ends in an ellipsis in Firefox;
+     the button inside does the same for the others. */
+  display: block;
+  align-content: center;
+  @supports (appearance: base-select) {
+    &,
+    &::picker(select) {
+      appearance: base-select;
+    }
+    & > button {
+      display: block;
+      width: 100%;
+      overflow: hidden;
+      text-align: start;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    &::picker-icon {
+      display: none;
+    }
+    &::picker(select) {
+      max-width: calc(100vw - 16px);
+      margin-block: 4px;
+      padding: 4px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      background-color: var(--color-panel);
+      color: var(--color-text);
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      transition:
+        opacity var(--transition-duration-slow) var(--ease-out),
+        overlay var(--transition-duration-slow) allow-discrete,
+        display var(--transition-duration-slow) allow-discrete;
+    }
+    &:open::picker(select) {
+      opacity: 1;
+      @starting-style {
+        opacity: 0;
+      }
+    }
+    & > option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 32px;
+      padding: 4px 12px;
+      border-radius: var(--radius-sm);
+      white-space: normal;
+      @media (pointer: coarse) {
+        min-height: 40px;
+      }
+    }
+    & > option:hover,
+    & > option:focus-visible {
+      background-color: var(--color-hover);
+    }
+    & > option:focus-visible {
+      outline-offset: calc(-1 * var(--focus-width));
+    }
+    /* The mark of the selected choice, after its text, drawn like that of a checkbox. */
+    & > option::checkmark {
+      content: "";
+      order: 1;
+      flex: none;
+      width: 10px;
+      height: 6px;
+      margin: -2px 0 0 auto;
+      border: solid currentColor;
+      border-width: 0 0 2px 2px;
+      rotate: -45deg;
+    }
+  }
 }
