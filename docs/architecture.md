@@ -209,7 +209,9 @@ Originals are stored behind a narrow blob interface, on local disk in v1.
 | Git over SSH | Public key from the user's profile |
 | CI and integrations | Project token |
 
-- Passwords are hashed with Argon2id. Personal access tokens and project tokens are stored hashed, shown once, limited in scope and have an expiry date.
+- Passwords are hashed with Argon2id, with 19 MiB and 2 iterations each. One process hashes at most 4 at the same time, a constant in `ferrix-accounts`; others wait for 5 seconds before Ferrix answers that it is busy.
+- A password has 15 to 128 characters, is not in the list of common passwords that the binary contains, and has at least 8 characters besides the username. The [source of the list](../crates/ferrix-accounts/data/README.md) and its license are next to it.
+- Personal access tokens and project tokens are stored hashed, shown once, limited in scope and have an expiry date.
 - Sensitive actions require fresh authentication and are recorded in the [audit log](#audit-log). [Sign-in attempts are limited](#sign-in-and-sessions).
 - Admins can require a second factor for the whole instance.
 - Passkeys are bound to the domain and need HTTPS.
@@ -218,6 +220,7 @@ Originals are stored behind a narrow blob interface, on local disk in v1.
 
 - There is no open registration. Every user joins through an invitation link, which works once. Its token is stored hashed and shown once.
 - Instance admins create invitations in the UI. `ferrix admin invite` creates one with admin rights on the command line, for the first admin and as emergency access.
+- The link is `/-/invitation/<token>`. The log contains the path without the token, and the page sends no `Referer`. An unknown, used, revoked or expired link gets the same answer.
 - An invitation is valid for 7 days by default. Any duration is possible, also without an end; above 7 days or without an end, Ferrix warns.
 - Nothing outside the admin pages points to invitations, and without a valid link nobody sees the form.
 - The username is fixed and is the only name to sign in with. Usernames and email addresses are unique regardless of case.

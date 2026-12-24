@@ -7,10 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 import { DESIGN_BOOK, DESIGN_BOOK_DIRECTORY } from "../addresses.ts";
-import { examplePages, MODES, storeAppearance, THEMES, waitForIslands } from "../support.ts";
-
-// The rules of WCAG 2.2 up to level AA; axe files each rule under the version that added it.
-const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+import { examplePages, MODES, storeAppearance, THEMES, waitForIslands, WCAG_22_AA } from "../support.ts";
 
 const pages = examplePages();
 

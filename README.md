@@ -4,7 +4,7 @@ Ferrix is a lightweight, self-hosted Git platform where every pipeline result is
 
 ## Status
 
-Ferrix is in early development and not usable yet. The server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; a design book shows the first components; Git hosting, accounts and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
+Ferrix is in early development and not usable yet. The server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; an invitation from the command line creates an instance admin, who cannot sign in yet; a design book shows the first components; Git hosting, signing in and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Build
 
@@ -50,6 +50,34 @@ Ferrix listens on `127.0.0.1:3000`. Set `FERRIX_LISTEN_ADDRESS` to change that:
 ```sh
 FERRIX_LISTEN_ADDRESS=127.0.0.1:8080 cargo run
 ```
+
+The [public URL](#public-url) does not follow by itself, so set it as well.
+
+### Public URL
+
+`FERRIX_PUBLIC_URL` is the address under which browsers reach Ferrix, by default `http://localhost:3000`. Links such as those of invitations start with it, so set it for the server and for the commands below:
+
+```sh
+export FERRIX_PUBLIC_URL=https://ferrix.example.com
+```
+
+It has to start with `https://`; only for localhost, `http://` is possible. Otherwise Ferrix does not start. It contains no path, because Ferrix needs a host name of its own. A reverse proxy that handles TLS may pass requests on to Ferrix over plain HTTP.
+
+### First admin
+
+Nobody can register on their own: every user joins through an invitation. Once the server has started, which prepares the database, create one for the first instance admin on the same machine, with the same `FERRIX_DATABASE_URL` and `FERRIX_PUBLIC_URL`:
+
+```sh
+ferrix admin invite
+```
+
+In a development checkout, this is `cargo run -- admin invite`. The command prints a link. Whoever opens it first can choose username, display name, email address and password and becomes an instance admin. It works at any time, so it is also the way back in if no admin can sign in any more.
+
+The link works once and for 7 days. `--valid-for` changes that, with a duration such as `12h` or `30d`, or `never`. Above 7 days and for `never`, the command warns, because whoever finds the link can become an instance admin.
+
+The link is a secret. Ferrix keeps its token out of its own log, but the access log of a reverse proxy may contain it until the link is used or expires.
+
+### Health
 
 The health endpoint answers with status 200 while the server is running:
 

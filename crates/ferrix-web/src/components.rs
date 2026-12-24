@@ -20,7 +20,9 @@ pub use button::{Button, ButtonVariant};
 pub use confirm_dialog::ConfirmDialog;
 pub use dropdown_menu::{DropdownMenu, MenuLink};
 pub use empty_state::EmptyState;
-pub use form::{Checkbox, Select, SelectOption, TextArea, TextField, TextFieldKind};
+pub use form::{
+    Checkbox, Select, SelectOption, TextArea, TextField, TextFieldKind, TextFieldProps,
+};
 pub use icon::{Icon, IconName};
 pub use link::{Link, LinkVariant};
 pub use notice::{Notice, NoticeVariant};

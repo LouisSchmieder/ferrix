@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "The Ferrix binary: configuration, start-up and wiring"
+description = "The Ferrix binary: configuration, start-up, command line and wiring"
 
 [[bin]]
 name = "ferrix"
@@ -13,6 +13,8 @@ path = "src/main.rs"
 
 [dependencies]
 axum = "0.8.9"
+clap = { version = "4.6.10", features = ["derive"] }
+ferrix-accounts = { path = "../ferrix-accounts" }
 ferrix-db = { path = "../ferrix-db" }
 ferrix-web = { path = "../ferrix-web", features = ["ssr"] }
 thiserror = "2.0.21"
@@ -20,10 +22,11 @@ tokio = { version = "1.54.2", features = ["net", "rt-multi-thread"] }
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["json"] }
+url = "2.5.9"
 
 [dev-dependencies]
 ferrix-db = { path = "../ferrix-db", features = ["test-database"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["blocking"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "form"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }

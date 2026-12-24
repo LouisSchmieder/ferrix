@@ -9,6 +9,9 @@ import { DESIGN_BOOK_DIRECTORY } from "./addresses.ts";
 export const THEMES = ["standard", "high-contrast"] as const;
 export const MODES = ["light", "dark"] as const;
 
+// The rules of WCAG 2.2 up to level AA; axe files each rule under the version that added it.
+export const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+
 export type Theme = (typeof THEMES)[number];
 export type Mode = (typeof MODES)[number];
 

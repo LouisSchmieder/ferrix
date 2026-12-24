@@ -5,12 +5,16 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { DESIGN_BOOK, SERVER } from "../addresses.ts";
+import { invitationLink, NO_INVITATIONS } from "../invitation.ts";
 import { examplePages, waitForIslands } from "../support.ts";
 
 // The narrowest phones in common use.
 const WIDTH = 360;
 
-const SERVER_PAGES = [{ name: "the start page", address: SERVER }];
+const SERVER_PAGES = [
+  { name: "the start page", address: () => SERVER },
+  ...(NO_INVITATIONS ? [] : [{ name: "the page of an invitation", address: invitationLink }]),
+];
 
 test.use({ viewport: { width: WIDTH, height: 740 } });
 
@@ -21,7 +25,7 @@ function pageIsWider(page: Page): Promise<boolean> {
 
 for (const { name, address } of SERVER_PAGES) {
   test(`${name} fits the window`, async ({ page }) => {
-    await page.goto(address);
+    await page.goto(address());
     await waitForIslands(page);
     expect(await pageIsWider(page), "the page is wider than the window").toBe(false);
   });
@@ -31,7 +35,7 @@ for (const { name, address } of SERVER_PAGES) {
     test.use({ locale: "en-XA" });
 
     test(`${name} fits the window`, async ({ page }) => {
-      await page.goto(address);
+      await page.goto(address());
       await waitForIslands(page);
       expect(await pageIsWider(page), "the page is wider than the window").toBe(false);
     });

@@ -17,9 +17,11 @@ hydrate = ["dep:wasm-bindgen", "dep:web-sys", "leptos/hydrate"]
 ssr = [
     "dep:any_spawner",
     "dep:axum",
+    "dep:ferrix-accounts",
     "dep:leptos_axum",
     "dep:leptos_i18n",
     "dep:tower-http",
+    "dep:tracing",
     "leptos/ssr",
     "leptos_i18n/ssr",
     "leptos_i18n_build/ssr",
@@ -28,12 +30,14 @@ ssr = [
 [dependencies]
 any_spawner = { version = "0.3.0", features = ["tokio"], optional = true }
 axum = { version = "0.8.9", optional = true }
+ferrix-accounts = { path = "../ferrix-accounts", optional = true }
 leptos = { version = "0.8.23", features = ["islands"] }
 leptos_axum = { version = "0.8.10", optional = true }
 # Only the server translates: islands get translated texts as props, see ADR-0014.
 leptos_i18n = { version = "0.6.4", default-features = false, optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header"], optional = true }
+tracing = { version = "0.1.45", optional = true }
 wasm-bindgen = { version = "0.2.129", optional = true }
 web-sys = { version = "0.3.107", features = [
     "Document",
@@ -57,6 +61,7 @@ proc-macro2 = "1.0.107"
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", features = ["macros", "rt"] }
 tower = { version = "0.5.3", features = ["util"] }
+tracing-subscriber = { version = "0.3.24", features = ["json"] }
 
 [lints]
 workspace = true

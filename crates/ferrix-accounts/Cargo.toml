@@ -1,0 +1,25 @@
+[package]
+name = "ferrix-accounts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Users, email addresses, passwords and invitations"
+
+[dependencies]
+argon2 = "0.6.0"
+ferrix-db = { path = "../ferrix-db" }
+getrandom = "0.4.4"
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["macros", "postgres"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["rt", "sync", "time"] }
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+ferrix-db = { path = "../ferrix-db", features = ["test-database"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

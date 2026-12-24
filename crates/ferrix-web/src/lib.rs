@@ -17,7 +17,7 @@ mod translations;
 #[cfg(feature = "ssr")]
 pub use appearance::{AppearanceSwitcher, AppearanceSwitcherTexts, apply_script};
 #[cfg(feature = "ssr")]
-pub use server::router;
+pub use server::{INVITATION_PATH, router};
 #[cfg(feature = "ssr")]
 pub use translations::Locale;
 

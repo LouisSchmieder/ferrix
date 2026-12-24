@@ -5,19 +5,23 @@
 import { expect, test } from "@playwright/test";
 
 import { SERVER } from "../addresses.ts";
+import { invitationLink, NO_INVITATIONS } from "../invitation.ts";
 import { waitForIslands } from "../support.ts";
 
 /** A text that a user sees or a screen reader reads, and whether it belongs to an island. */
 type Text = { text: string; inIsland: boolean };
 
-const PAGES = [{ name: "the start page", address: SERVER }];
+const PAGES = [
+  { name: "the start page", address: () => SERVER },
+  ...(NO_INVITATIONS ? [] : [{ name: "the page of an invitation", address: invitationLink }]),
+];
 
 // The browser sends it as `Accept-Language`.
 test.use({ locale: "en-XA" });
 
 for (const { name, address } of PAGES) {
   test(`no text on ${name} is hard-coded, in the page and in islands`, async ({ page }) => {
-    await page.goto(address);
+    await page.goto(address());
     await waitForIslands(page);
 
     const texts: Text[] = await page.evaluate(() => {

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, grants_admin FROM invitations\n                     WHERE token_hash = $1\n                         AND used_at IS NULL\n                         AND revoked_at IS NULL\n                         AND (expires_at IS NULL OR expires_at > now())\n                     FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "invitations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "grants_admin",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "invitations",
+            "name": "grants_admin"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f7682270c72df19c9b1dec6792cc699f6d8f7bfe3e3452bab64055e465791182"
+}
