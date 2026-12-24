@@ -264,6 +264,7 @@ CI rejects metadata that does not match the queries and migrations. To check it 
 - [Architecture](docs/architecture.md): how it is built, with the reasons in the [decision records](docs/adr/)
 - [Roadmap](docs/roadmap.md): milestones and the direction after v1
 - [Glossary](GLOSSARY.md): the terms used in code, documentation and UI
+- [Accessibility](ACCESSIBILITY.md): the goals, how they are tested and what is not covered
 - [Security](SECURITY.md): how to report a vulnerability
 
 ## License
