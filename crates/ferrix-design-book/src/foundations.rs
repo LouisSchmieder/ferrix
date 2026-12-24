@@ -162,6 +162,7 @@ pub const CONTRASTS: &[ContrastPair] = &[
     pair("accent-fg", &["accent-bg"], ContrastKind::Text),
     pair("accent-bg", SURFACES, ContrastKind::Shape),
     pair("focus", SURFACES, ContrastKind::Shape),
+    pair("focus", STATUS_BACKGROUNDS, ContrastKind::Shape),
     pair("border-strong", &["page", "panel"], ContrastKind::Shape),
     pair(
         "border",

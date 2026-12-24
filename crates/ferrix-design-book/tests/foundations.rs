@@ -120,27 +120,33 @@ fn every_colour_reaches_its_contrast_in_both_themes_light_and_dark() {
 fn the_table_shows_the_lowest_contrast_in_each_theme_and_mode() {
     let html = foundations();
 
-    let row = html
-        .split("<tr")
-        .find(|row| row.contains("<code>text-muted</code>"))
-        .expect("the row of text-muted");
+    let values = |name: &str| -> Vec<&str> {
+        html.split("<tr")
+            .find(|row| row.contains(&format!("<code>{name}</code>")))
+            .expect("the row of the colour")
+            .split("<td>")
+            .skip(3)
+            .filter_map(|cell| cell.split("</td>").next())
+            .collect()
+    };
     // `hover` is the background with the lowest contrast: #6c6c6c on #f1f1f1, #989898 on #242424,
     // #3b3b3b on #e3e3e3 and #d9d9d9 on #262626, each after the limit of its theme.
-    let values: Vec<&str> = row
-        .split("<td>")
-        .skip(3)
-        .filter_map(|cell| cell.split("</td>").next())
-        .collect();
-
-    assert_eq!(values, ["4.5", "4.6", "5.3", "7", "8.7", "10.7"]);
+    assert_eq!(
+        values("text-muted"),
+        ["4.5", "4.6", "5.3", "7", "8.7", "10.7"]
+    );
+    // The lowest is on the first background in light, `page`, and on the last in dark, `panel`.
+    assert_eq!(values("brand"), ["3", "4.0", "5.9", "5", "6.5", "7.0"]);
 }
 
 #[test]
 fn the_limits_are_those_of_wcag_and_higher_in_the_theme_with_high_contrast() {
-    use ferrix_design_book::foundations::ContrastKind::{Shape, Text};
+    use ferrix_design_book::foundations::ContrastKind::{Divider, Shape, Text};
 
     assert_eq!((Text.standard(), Text.high_contrast()), (4.5, 7.0));
     assert_eq!((Shape.standard(), Shape.high_contrast()), (3.0, 5.0));
+    // A contrast is never below 1, so that is no limit.
+    assert_eq!((Divider.standard(), Divider.high_contrast()), (1.0, 5.0));
 }
 
 #[test]
