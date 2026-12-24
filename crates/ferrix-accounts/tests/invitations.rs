@@ -452,6 +452,15 @@ async fn the_tables_refuse_rows_that_contradict_the_rules() {
         .await
         .expect("a connection");
 
+    // A user can have several addresses, but only one primary one.
+    sqlx::query(
+        "INSERT INTO email_addresses (user_id, address, is_primary)
+         SELECT id, 'second@example.com', false FROM users",
+    )
+    .execute(&mut connection)
+    .await
+    .expect("a second address");
+
     for (statement, constraint) in [
         (
             "INSERT INTO users (username, display_name, is_instance_admin)

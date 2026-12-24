@@ -94,7 +94,7 @@ impl Default for Hasher {
 }
 
 impl Hasher {
-    fn new(simultaneous: usize, longest_wait: Duration) -> Self {
+    pub(crate) fn new(simultaneous: usize, longest_wait: Duration) -> Self {
         Self {
             places: Arc::new(Semaphore::new(simultaneous)),
             longest_wait,

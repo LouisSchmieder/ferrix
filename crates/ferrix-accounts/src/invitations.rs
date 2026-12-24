@@ -301,7 +301,37 @@ fn taken_meanwhile(error: sqlx::Error) -> AcceptError {
 
 #[cfg(test)]
 mod tests {
+    use ferrix_db::test_database::TestDatabase;
+
     use super::*;
+    use crate::password::Hasher;
+
+    #[tokio::test]
+    async fn without_a_place_to_hash_the_password_the_invitation_stays_open() {
+        let database = TestDatabase::migrated().await.expect("a test database");
+        let accounts = Accounts {
+            database: ferrix_db::connect(database.url())
+                .await
+                .expect("a connection"),
+            hasher: Hasher::new(0, Duration::from_millis(10)),
+        };
+        let token = accounts
+            .create_invitation(true, Validity::RECOMMENDED)
+            .await
+            .expect("an invitation");
+        let user = NewUser {
+            username: "ada".to_owned(),
+            display_name: "Ada Lovelace".to_owned(),
+            email: "ada@example.com".to_owned(),
+            password: "correct horse battery".to_owned(),
+        };
+
+        let result = accounts.accept_invitation(token.as_str(), &user).await;
+
+        assert!(matches!(result, Err(AcceptError::Busy)), "{result:?}");
+        let open = accounts.is_invitation_open(token.as_str()).await;
+        assert!(open.expect("an answer"));
+    }
 
     #[test]
     fn more_than_7_days_and_no_end_are_unsafe() {

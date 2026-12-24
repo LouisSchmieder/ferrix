@@ -368,10 +368,27 @@ fn password_error(locale: Locale, problem: PasswordProblem) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{self, Write};
+    use std::sync::{Arc, Mutex};
+
     use any_spawner::Executor;
     use axum::body::to_bytes;
 
     use super::*;
+
+    /// Collects the log of the current thread, on which the test runs.
+    #[derive(Clone, Default)]
+    struct Log(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Log {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().expect("the log").write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
 
     #[tokio::test]
     async fn a_busy_server_asks_to_try_again_and_keeps_everything_but_the_password() {
@@ -383,7 +400,16 @@ mod tests {
             password: "correct horse battery".to_owned(),
         };
 
-        let content = answer(Err(AcceptError::Busy), new_user, false);
+        let log = Log::default();
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .json()
+            .with_writer(move || writer.clone())
+            .finish();
+
+        let content = tracing::subscriber::with_default(subscriber, || {
+            answer(Err(AcceptError::Busy), new_user, false)
+        });
         let (parts, ()) = Request::new(()).into_parts();
         let response = render(parts, content).await;
 
@@ -397,5 +423,8 @@ mod tests {
             assert!(page.contains(&format!("value=\"{value}\"")), "{page}");
         }
         assert!(!page.contains("correct horse battery"), "{page}");
+        let log = String::from_utf8(log.0.lock().expect("the log").clone()).expect("UTF-8");
+        assert!(log.contains("\"level\":\"WARN\""), "{log}");
+        assert!(log.contains("too many passwords are being hashed"), "{log}");
     }
 }
