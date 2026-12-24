@@ -8,21 +8,26 @@ pub enum IconName {
     Clock,
     Info,
     Warning,
-    Dot,
     ChevronDown,
 }
 
 impl IconName {
-    /// The shapes in a 16 × 16 box, drawn with the colour of the text. Fixed strings, never input.
+    /// The shapes of the icon in a 24 × 24 box, copied from Lucide, drawn with the colour of the text.
+    /// `crates/ferrix-web/icons/README.md` says how to add one. Fixed strings, never input.
     fn shapes(self) -> &'static str {
         match self {
-            Self::Check => r#"<path d="M3.5 8.5l3 3 6-7"/>"#,
-            Self::Cross => r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>"#,
-            Self::Clock => r#"<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>"#,
-            Self::Info => r#"<circle cx="8" cy="8" r="6"/><path d="M8 7.5V11M8 5h.01"/>"#,
-            Self::Warning => r#"<path d="M8 2.5l6 11H2z"/><path d="M8 6.5V9.5M8 11.5h.01"/>"#,
-            Self::Dot => r#"<circle cx="8" cy="8" r="3" fill="currentColor"/>"#,
-            Self::ChevronDown => r#"<path d="M4.5 6.5L8 10l3.5-3.5"/>"#,
+            Self::Check => r#"<path d="M20 6 9 17l-5-5"/>"#,
+            // `x`
+            Self::Cross => r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#,
+            Self::Clock => r#"<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>"#,
+            Self::Info => {
+                r#"<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>"#
+            }
+            // `triangle-alert`
+            Self::Warning => {
+                r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>"#
+            }
+            Self::ChevronDown => r#"<path d="m6 9 6 6 6-6"/>"#,
         }
     }
 }
@@ -40,12 +45,12 @@ pub fn Icon(
     let role = label.is_some().then_some("img");
     view! {
         <svg
-            viewBox="0 0 16 16"
+            viewBox="0 0 24 24"
             width="16"
             height="16"
             fill="none"
             stroke="currentColor"
-            stroke-width="1.75"
+            stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
             class="shrink-0"

@@ -3,6 +3,7 @@
 //! website also works below a path such as `/ferrix/`.
 
 pub mod examples;
+pub mod foundations;
 mod pages;
 
 use std::fs;

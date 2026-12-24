@@ -234,7 +234,7 @@ fn InvitationPage(content: Content) -> impl IntoView {
     };
     view! {
         <Page locale title=title.clone() breadcrumb>
-            <h1 class="mt-2 text-xl font-semibold">{title}</h1>
+            <h1 class="mt-2 text-2xl font-semibold">{title}</h1>
             {body}
         </Page>
     }
