@@ -7,7 +7,7 @@ Ferrix is a lightweight, self-hosted Git platform where every pipeline result is
 
 ## Status
 
-What exists so far: the server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; an invitation from the command line creates an instance admin, who cannot sign in yet; a design book shows the first components; Git hosting, signing in and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
+What exists so far: the server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; an invitation from the command line creates an instance admin, who cannot sign in yet; a design book shows the first components. Git hosting, signing in and merge requests do not exist yet. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Build
 
