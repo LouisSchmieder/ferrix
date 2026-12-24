@@ -2,9 +2,12 @@
 
 Ferrix is a lightweight, self-hosted Git platform where every pipeline result is visible directly in the merge request. It is written in Rust and made for small teams that host their own code.
 
+> [!WARNING]
+> Ferrix is at its very beginning and not usable yet. Everything can still change, and there is no release. It does not accept contributions from outside before v1.0; [CONTRIBUTING.md](CONTRIBUTING.md) says more.
+
 ## Status
 
-Ferrix is in early development and not usable yet. The server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; an invitation from the command line creates an instance admin, who cannot sign in yet; a design book shows the first components; Git hosting, signing in and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
+What exists so far: the server starts, prepares its database, answers a health check and shows a first page with header and breadcrumb, in two themes with light and dark mode; an invitation from the command line creates an instance admin, who cannot sign in yet; a design book shows the first components; Git hosting, signing in and merge requests do not exist so far. The [roadmap](docs/roadmap.md) shows what comes next.
 
 ## Build
 
@@ -261,6 +264,7 @@ CI rejects metadata that does not match the queries and migrations. To check it 
 - [Architecture](docs/architecture.md): how it is built, with the reasons in the [decision records](docs/adr/)
 - [Roadmap](docs/roadmap.md): milestones and the direction after v1
 - [Glossary](GLOSSARY.md): the terms used in code, documentation and UI
+- [Security](SECURITY.md): how to report a vulnerability
 
 ## License
 
