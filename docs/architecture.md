@@ -32,6 +32,7 @@ All of this is one process, built as the single binary `ferrix`. The [design boo
 | HTTP | axum on Tokio | |
 | UI | Leptos, server-rendered with islands; Tailwind and a small component set of our own | [ADR-0003](adr/0003-leptos-islands.md) |
 | Browsers | The current Chrome, Firefox and Safari, and Edge as Chromium; no older versions | [ADR-0015](adr/0015-current-browsers-only.md) |
+| Icons | Shapes copied from [Lucide](https://lucide.dev/), only those in use, without a dependency; [version and license](../crates/ferrix-web/icons/README.md) | |
 | Design book | A static website of our own, rendered with Leptos | [ADR-0013](adr/0013-own-design-book.md) |
 | Translations | `leptos_i18n`, on the server only; islands get translated texts as props | [ADR-0014](adr/0014-translate-on-the-server.md) |
 | Syntax highlighting | `arborium` (Tree-sitter), on the server only, with a fixed list of languages | [Comparison](https://github.com/LouisSchmieder/ferrix/issues/3#issuecomment-7854459799) |
@@ -92,11 +93,15 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 - A small inline script in the `<head>` applies them before the first paint. A later Content Security Policy has to allow this script.
 - Without JavaScript, the standard theme and the mode "system" apply.
 - Components use the design tokens in `crates/ferrix-web/style/main.css` through Tailwind classes such as `bg-panel`, never fixed colours, so that another theme is only another set of tokens. That file removes Tailwind's own palette.
+- The standard theme is made of neutral greys, with a black main button in light and a white one in dark. Colour is left to status, and the rust of the token `brand` to the logo. Links have the colour of the text, so they need their underline.
+- In the standard theme, text reaches a contrast of 4.5:1, and shapes that someone has to recognise, such as the edge of a field or the focus, 3:1. In the theme with high contrast it is 7:1 and 5:1, the latter for every border, and there are no shadows. The edge of a control is measured against the surface around it. A test checks every combination of colours listed in `crates/ferrix-design-book/src/foundations.rs`; a new combination goes into that list.
+- Transitions are CSS and use the durations of the tokens: `duration-fast` for pressing, `duration-normal` for hover and colours, `duration-slow` for menus, dialogs and switches. With `prefers-reduced-motion` they are all 0, so a fixed duration such as `duration-150` is wrong.
 
 ## Design book
 
 The design book shows every component with its variants and states ([ADR-0013](adr/0013-own-design-book.md)).
 
+- It starts with the foundations, the design tokens of `main.css`: colours, contrast, type, spacing, radii, shadows, focus and motion. A test fails if a token is not shown.
 - Reusable components live in the module `components` of `ferrix-web`. They contain no texts and get them as arguments. Pages and one-off parts do not belong there.
 - `ferrix-design-book` contains the examples, the navigation and the export to static files. It renders the pages like the server, islands included, and the theme and mode switcher of the product changes them.
 - It loads the same CSS and WASM as the product. Its own frame has a stylesheet of its own, so the CSS of the product contains no classes for it.
@@ -286,7 +291,7 @@ Tests run against real components instead of mocks.
 | Git | `ferrix-git` | Real repositories in SHA-1 and SHA-256 |
 | Protocol | Clone, fetch, push, force push, rejected push, large repository, aborted transfer | Real `git` client against a running server, over HTTPS and SSH |
 | Permissions | Every role against every action on every entry point | One table; an endpoint without an entry fails the test |
-| Design book | Every component has an example | A test that fails if a component has none; whether all variants and states are shown is left to review |
+| Design book | Every component has an example, every design token is shown, the colours reach their contrast | Tests that fail otherwise; whether all variants and states are shown is left to review |
 | Browser | Components with axe against WCAG 2.2 AA in each theme, light and dark; theme and mode from the first paint; keyboard use; no hard-coded texts, in the pseudo-language | Playwright in Chromium, Firefox and WebKit at the design book and a development build of the server, CI only |
 | | Sign in, open, comment on and merge a merge request | Playwright in Chromium, Firefox and WebKit against a running server, CI only |
 | Budgets | WASM and JavaScript size (fails the check), idle memory (reported only) | `scripts/check-budgets` on a release build, CI only |

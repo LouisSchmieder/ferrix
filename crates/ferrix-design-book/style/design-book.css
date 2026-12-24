@@ -34,19 +34,21 @@
 .book-heading {
   margin: 32px 0 12px;
   font-size: var(--text-lg);
-  font-weight: 650;
+  font-weight: var(--font-weight-semibold);
 }
 
 .book-example-title {
   margin: 0 0 8px;
   font-size: var(--text-sm);
-  font-weight: 550;
+  font-weight: var(--font-weight-medium);
 }
 
 .book-example-title a,
 .book-back a,
 .book-contents a {
   color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .book-contents ul {
@@ -82,4 +84,122 @@
   align-items: flex-start;
   gap: 16px;
   width: 100%;
+}
+
+/* The foundations: samples of the design tokens. */
+.book-foundation {
+  width: 100%;
+  min-width: 0;
+}
+
+.book-note {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.book-group {
+  margin: 20px 0 8px;
+  font-weight: var(--font-weight-medium);
+}
+
+.book-swatches,
+.book-boxes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+}
+
+.book-swatch {
+  display: flex;
+  flex-direction: column;
+}
+
+.book-swatch-colour {
+  height: 48px;
+  margin-bottom: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.book-foundation > .book-note + * {
+  margin-top: 16px;
+}
+
+.book-token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.book-token:last-child {
+  border-bottom: 0;
+}
+
+.book-token-name {
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+}
+
+.book-bar {
+  height: 24px;
+  background-color: var(--color-accent-bg);
+}
+
+.book-boxes {
+  gap: 24px;
+}
+
+.book-box {
+  display: flex;
+  flex-direction: column;
+  min-height: 96px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-panel);
+}
+
+.book-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.book-focus {
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+
+.book-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.book-track {
+  width: 224px;
+  max-width: 100%;
+  border-radius: 12px;
+  background-color: var(--color-hover);
+}
+
+.book-dot {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background-color: var(--color-accent-bg);
+  transition-property: translate;
+  transition-timing-function: var(--ease-out);
+}
+
+.book-motion:has(input:checked) .book-dot {
+  translate: 200px;
 }

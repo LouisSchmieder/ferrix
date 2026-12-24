@@ -25,7 +25,7 @@ pub(crate) fn StartPage() -> impl IntoView {
     }];
     view! {
         <Page locale title=td_string!(locale, product_name).to_string() breadcrumb>
-            <h1 class="mt-2 text-xl font-semibold">{td!(locale, product_name)}</h1>
+            <h1 class="mt-2 text-2xl font-semibold">{td!(locale, product_name)}</h1>
             <LoadedMarker/>
         </Page>
     }

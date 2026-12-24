@@ -1,12 +1,15 @@
 //! The examples of every component in `ferrix_web::components`. A test fails if a component has
-//! none. The texts in examples are English sample content, see `docs/architecture.md`.
+//! none. The foundations, which the components are made of, come first. The texts in examples are
+//! English sample content, see `docs/architecture.md`.
 
 use ferrix_web::components::*;
 use leptos::prelude::*;
 
-/// A component with its examples, in the order the design book shows them.
+use crate::foundations::foundations;
+
+/// A component with its examples, in the order the design book shows them, or the foundations.
 pub struct Component {
-    /// Its name in `ferrix_web::components`.
+    /// Its name in `ferrix_web::components`, unless it stands for the foundations.
     pub name: &'static str,
     /// Part of the address of its examples, which must stay the same.
     pub slug: &'static str,
@@ -33,9 +36,10 @@ impl Component {
 /// The way from the page of an example back to the root of the website.
 pub(crate) const EXAMPLE_TO_ROOT: &str = "../..";
 
-/// Every component that has examples.
+/// The foundations and every component that has examples.
 pub fn components() -> Vec<Component> {
     vec![
+        foundations(),
         button(),
         link(),
         icon(),
@@ -109,7 +113,6 @@ fn icon() -> Component {
                         <Icon name=IconName::Clock/>
                         <Icon name=IconName::Info/>
                         <Icon name=IconName::Warning/>
-                        <Icon name=IconName::Dot/>
                         <Icon name=IconName::ChevronDown/>
                     }
                     .into_any()

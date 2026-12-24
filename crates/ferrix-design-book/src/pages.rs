@@ -56,7 +56,7 @@ pub(crate) fn overview(components: &[Component]) -> String {
             .collect_view();
         view! {
             <Frame root="." title=TITLE.to_owned()>
-                <nav aria-label="Components" class="book-contents">
+                <nav aria-label="Contents" class="book-contents">
                     <ul>{contents}</ul>
                 </nav>
                 {sections}
