@@ -1,3 +1,6 @@
+#[cfg(feature = "ssr")]
+pub(crate) mod invitation;
+
 use leptos::prelude::*;
 
 /// Shows nothing and sets `data-loaded` once it runs in the browser.

@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -97,7 +97,8 @@ fn ferrix() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ferrix"));
     command
         .env("FERRIX_LISTEN_ADDRESS", "127.0.0.1:0")
-        .env_remove("FERRIX_DATABASE_URL");
+        .env_remove("FERRIX_DATABASE_URL")
+        .env_remove("FERRIX_PUBLIC_URL");
     command
 }
 
@@ -447,7 +448,20 @@ fn the_start_page_shows_no_english_text_in_the_pseudo_language() {
     let english = start_page_in(&server, "en");
     let pseudo = start_page_in(&server, "en-XA");
 
-    for (key, text) in english_texts() {
+    let texts = english_texts()
+        .into_iter()
+        .filter(|(key, _)| !key.starts_with("invitation."));
+    assert_translated(texts, &english, &pseudo);
+}
+
+/// Checks that `english` shows each of the texts, and `pseudo`, the same in the pseudo-language, none.
+#[cfg(debug_assertions)]
+fn assert_translated(
+    texts: impl IntoIterator<Item = (String, String)>,
+    english: &str,
+    pseudo: &str,
+) {
+    for (key, text) in texts {
         // As text, as an attribute and in the props of an island.
         let shown = [
             format!(">{text}<"),
@@ -457,7 +471,7 @@ fn the_start_page_shows_no_english_text_in_the_pseudo_language() {
         // Proves that the search finds the text where the page shows it.
         assert!(
             shown.iter().any(|shown| english.contains(shown)),
-            "{key} is not on the start page: {english}"
+            "{key} is not on the page: {english}"
         );
         assert!(
             !shown.iter().any(|shown| pseudo.contains(shown)),
@@ -564,4 +578,443 @@ fn a_release_build_serves_every_asset_of_the_start_page_compressed() {
             );
         }
     }
+}
+
+const PASSWORD: &str = "correct horse battery";
+
+/// Runs `ferrix admin invite` with `arguments`.
+fn invite(database_url: &str, arguments: &[&str]) -> Output {
+    ferrix()
+        .env("FERRIX_DATABASE_URL", database_url)
+        .args(["admin", "invite"])
+        .args(arguments)
+        .output()
+        .expect("ferrix should run")
+}
+
+/// The path of a new invitation, `/-/invitation/` and its token.
+fn invitation(database: &TestDatabase) -> String {
+    let output = invite(database.url(), &[]);
+    let link = String::from_utf8(output.stdout).expect("UTF-8");
+    link.trim()
+        .strip_prefix("http://localhost:3000")
+        .unwrap_or_else(|| panic!("no link: {link}{:?}", output.stderr))
+        .to_owned()
+}
+
+/// The form as a browser sends it.
+fn form() -> [(&'static str, &'static str); 5] {
+    [
+        ("username", "ada"),
+        ("display_name", "Ada Lovelace"),
+        ("email", "ada@example.com"),
+        ("password", PASSWORD),
+        ("password_repeated", PASSWORD),
+    ]
+}
+
+/// The form with other values for the named fields.
+fn form_with(changes: &[(&'static str, &'static str)]) -> [(&'static str, &'static str); 5] {
+    form().map(|(name, value)| {
+        let change = changes.iter().find(|(changed, _)| *changed == name);
+        (name, change.map_or(value, |(_, value)| value))
+    })
+}
+
+impl Server {
+    fn post(
+        &self,
+        path: &str,
+        language: &str,
+        fields: &[(&str, &str)],
+    ) -> reqwest::blocking::Response {
+        reqwest::blocking::Client::new()
+            .post(format!("http://{}{path}", self.address))
+            .header("accept-language", language)
+            .form(fields)
+            .send()
+            .expect("the server should answer")
+    }
+}
+
+fn count(database: &TestDatabase, statement: &'static str) -> i64 {
+    block_on(async {
+        let mut connection = PgConnection::connect(database.url()).await?;
+        sqlx::query_scalar(statement)
+            .fetch_one(&mut connection)
+            .await
+    })
+    .expect("a number")
+}
+
+#[test]
+fn an_invitation_from_the_command_line_creates_an_instance_admin_once() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+    let path = invitation(&database);
+
+    let page = server.get(&path);
+    assert_eq!(page.status(), 200);
+    let page = page.text().expect("a page");
+    assert!(page.contains(">Create your account</h1>"), "{page}");
+    assert!(page.contains("<form method=\"post\""), "{page}");
+
+    let accepted = server.post(&path, "en", &form());
+    assert_eq!(accepted.status(), 200);
+    let accepted = accepted.text().expect("a page");
+    assert!(
+        accepted.contains(">Your account is ready</h1>"),
+        "{accepted}"
+    );
+    assert!(
+        accepted.contains(">Your username is ada.</p>"),
+        "{accepted}"
+    );
+    let admins = "SELECT count(*) FROM users WHERE username = 'ada' AND is_instance_admin";
+    assert_eq!(count(&database, admins), 1);
+
+    assert_eq!(server.get(&path).status(), 404);
+    let second = form_with(&[("username", "grace"), ("email", "grace@example.com")]);
+    assert_eq!(server.post(&path, "en", &second).status(), 404);
+    assert_eq!(count(&database, "SELECT count(*) FROM users"), 1);
+}
+
+#[test]
+fn without_a_valid_link_every_answer_is_the_same_and_nobody_joins() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+    let used = invitation(&database);
+    assert_eq!(server.post(&used, "en", &form()).status(), 200);
+    let revoked = invitation(&database);
+    execute(
+        &database,
+        "UPDATE invitations SET revoked_at = now() WHERE used_at IS NULL",
+    );
+    let expired = invitation(&database);
+    execute(
+        &database,
+        "UPDATE invitations SET expires_at = now() - interval '1 minute'
+         WHERE used_at IS NULL AND revoked_at IS NULL",
+    );
+
+    let unknown = server.get("/-/invitation/unknown");
+    assert_eq!(unknown.status(), 404);
+    // Only the content, because the scripts around it have a different nonce in each answer.
+    let content = |answer: reqwest::blocking::Response| {
+        let page = answer.text().expect("a page");
+        let (_, main) = page.split_once("<main").expect("the content");
+        let (main, _) = main.split_once("</main>").expect("the end of the content");
+        main.to_owned()
+    };
+    let expected = content(unknown);
+    assert!(
+        expected.contains(">This invitation is not valid</h1>"),
+        "{expected}"
+    );
+    assert!(!expected.contains("<form"), "{expected}");
+
+    let grace = form_with(&[("username", "grace"), ("email", "grace@example.com")]);
+    for path in [
+        &*used,
+        &*revoked,
+        &*expired,
+        "/-/invitation/unknown",
+        "/-/invitation/%FF",
+    ] {
+        // Also with values that a valid link would reject.
+        for answer in [
+            server.get(path),
+            server.post(path, "en", &grace),
+            server.post(path, "en", &form()),
+            server.post(path, "en", &[]),
+        ] {
+            assert_eq!(answer.status(), 404, "{path}");
+            assert_eq!(content(answer), expected, "{path}");
+        }
+    }
+    assert_eq!(count(&database, "SELECT count(*) FROM users"), 1);
+}
+
+#[test]
+fn a_rejected_form_keeps_everything_but_the_passwords_and_can_be_corrected() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+    let path = invitation(&database);
+
+    let rejected = server.post(
+        &path,
+        "en",
+        &form_with(&[
+            ("username", "not valid"),
+            ("password_repeated", "another long password"),
+        ]),
+    );
+
+    assert_eq!(rejected.status(), 422);
+    let page = rejected.text().expect("a page");
+    assert!(page.contains("Your account was not created"), "{page}");
+    assert!(page.contains("value=\"not valid\""), "{page}");
+    assert!(page.contains("value=\"Ada Lovelace\""), "{page}");
+    assert!(page.contains("value=\"ada@example.com\""), "{page}");
+    // Both problems at once, each at its field.
+    assert!(page.contains("id=\"username-error\""), "{page}");
+    assert!(page.contains("id=\"password-repeated-error\""), "{page}");
+    assert!(!page.contains(PASSWORD), "{page}");
+    assert!(!page.contains("another long password"), "{page}");
+    assert_eq!(count(&database, "SELECT count(*) FROM users"), 0);
+
+    assert_eq!(server.post(&path, "en", &form()).status(), 200);
+    assert_eq!(count(&database, "SELECT count(*) FROM users"), 1);
+}
+
+#[test]
+fn a_form_that_is_too_large_is_refused() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+    let path = invitation(&database);
+    let large = "a".repeat(16 * 1024);
+
+    let refused = server.post(&path, "en", &[("display_name", &large)]);
+
+    assert_eq!(refused.status(), 413);
+}
+
+#[test]
+fn the_token_of_an_invitation_stays_out_of_the_log_the_page_and_the_referer() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+    let path = invitation(&database);
+    let (_, token) = path.rsplit_once('/').expect("a token");
+
+    let responses = [
+        server.get(&path),
+        server.post(&path, "en", &form_with(&[("username", "")])),
+        server.get(&format!("{path}/")),
+        server.get(&format!("/{path}?a=b")),
+        server.post(&path, "en", &form()),
+        server.get(&path),
+    ];
+
+    let answers = responses.len();
+    for (index, response) in responses.into_iter().enumerate() {
+        // The two addresses that only resemble the link belong to no route.
+        if !matches!(index, 2 | 3) {
+            assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+            assert_eq!(response.headers()["cache-control"], "no-store");
+        }
+        let page = response.text().expect("a page");
+        assert!(!page.contains(token), "{page}");
+    }
+    for _ in 0..answers {
+        let entry = server.wait_for_log("finished processing request");
+        assert_eq!(entry["span"]["uri"], "/-/invitation/{token}");
+    }
+    for entry in server.skipped.borrow().iter() {
+        assert!(!entry.to_string().contains(token), "{entry}");
+    }
+}
+
+#[test]
+fn an_outage_of_the_database_is_logged_and_shown_without_the_form() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+    let path = invitation(&database);
+    execute(&database, "ALTER TABLE invitations RENAME TO moved");
+
+    let answer = server.get(&path);
+
+    assert_eq!(answer.status(), 503);
+    let page = answer.text().expect("a page");
+    assert!(
+        page.contains(">Ferrix cannot answer at the moment</h1>"),
+        "{page}"
+    );
+    assert!(!page.contains("<form"), "{page}");
+    let entry = server.wait_for_log("cannot answer a request for an invitation");
+    assert_eq!(entry["level"], "ERROR");
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn the_pages_of_an_invitation_show_no_english_text_in_the_pseudo_language() {
+    let database = database(TestDatabase::empty());
+    let server = Server::start(&database);
+    let first = invitation(&database);
+    assert_eq!(server.post(&first, "en", &form()).status(), 200);
+    let long_name = "a".repeat(101);
+    let long_password = "a".repeat(129);
+
+    let pages_in = |language: &str| {
+        let path = invitation(&database);
+        let post =
+            |fields: &[(&str, &str)]| server.post(&path, language, fields).text().expect("a page");
+        let mut pages = vec![
+            post(&[]),
+            post(&form()),
+            post(&form_with(&[
+                ("username", "-"),
+                ("display_name", "a\u{1}b"),
+                ("email", "ada"),
+                ("password", "short"),
+            ])),
+            post(&form_with(&[("password", "passwordpassword")])),
+            post(&form_with(&[
+                ("username", "ada.lovelace"),
+                ("password", "ada.lovelace123"),
+            ])),
+            post(&[("display_name", &long_name), ("password", &long_password)]),
+            post(&[]),
+        ];
+        // Someone else for each language, because the invitation creates a user.
+        let (username, email) = match language {
+            "en" => ("grace", "grace@example.com"),
+            _ => ("edsger", "edsger@example.com"),
+        };
+        pages.push(post(&form_with(&[
+            ("username", username),
+            ("email", email),
+        ])));
+        pages.push(post(&form()));
+        pages.join("\n")
+    };
+    let mut english = pages_in("en");
+    let mut pseudo = pages_in("en-XA");
+    execute(&database, "ALTER TABLE invitations RENAME TO moved");
+    english += &server.post(&first, "en", &[]).text().expect("a page");
+    pseudo += &server.post(&first, "en-XA", &[]).text().expect("a page");
+
+    let texts = english_texts()
+        .into_iter()
+        .filter(|(key, _)| key.starts_with("invitation."))
+        // Shown only while many people join at the same moment.
+        .filter(|(key, _)| key != "invitation.busy_text")
+        .map(|(key, text)| (key, text.replace("{{ username }}", "grace")));
+    assert_translated(texts, &english, &pseudo);
+}
+
+#[test]
+fn the_link_starts_with_the_public_url_and_works_for_7_days() {
+    let database = database(TestDatabase::migrated());
+
+    let output = ferrix()
+        .env("FERRIX_DATABASE_URL", database.url())
+        .env("FERRIX_PUBLIC_URL", "https://ferrix.example.com/")
+        .args(["admin", "invite"])
+        .output()
+        .expect("ferrix should run");
+
+    let link = String::from_utf8(output.stdout).expect("UTF-8");
+    let token = link
+        .strip_prefix("https://ferrix.example.com/-/invitation/")
+        .unwrap_or_else(|| panic!("{link}"));
+    assert_eq!(token.trim_end().len(), 64);
+    let week = "SELECT count(*) FROM invitations
+        WHERE grants_admin AND expires_at = created_at + interval '7 days'";
+    assert_eq!(count(&database, week), 1);
+}
+
+#[test]
+fn an_invitation_for_more_than_7_days_or_without_an_end_comes_with_a_warning() {
+    let database = database(TestDatabase::migrated());
+
+    for (valid_for, warned) in [
+        ("90m", false),
+        ("12h", false),
+        ("7d", false),
+        ("1w", false),
+        ("8d", true),
+        ("never", true),
+    ] {
+        let output = invite(database.url(), &["--valid-for", valid_for]);
+
+        assert!(output.status.success(), "{valid_for}: {output:?}");
+        let messages = String::from_utf8(output.stderr).expect("UTF-8");
+        assert_eq!(
+            messages.contains("Warning"),
+            warned,
+            "{valid_for}: {messages}"
+        );
+        let link = String::from_utf8(output.stdout).expect("UTF-8");
+        assert_eq!(link.lines().count(), 1, "{link}");
+    }
+    let unlimited = "SELECT count(*) FROM invitations WHERE expires_at IS NULL";
+    assert_eq!(count(&database, unlimited), 1);
+}
+
+#[test]
+fn an_invitation_needs_a_duration_with_a_meaning() {
+    let database = database(TestDatabase::migrated());
+
+    for valid_for in [
+        "0s",
+        "soon",
+        "-1d",
+        "",
+        "7",
+        "d",
+        "7ä",
+        "1000w1",
+        "99999999999999999999d",
+        "400000d",
+    ] {
+        let output = invite(database.url(), &[&format!("--valid-for={valid_for}")]);
+
+        assert!(!output.status.success(), "{valid_for}");
+        assert_eq!(output.stdout, b"", "{valid_for}");
+    }
+    assert_eq!(count(&database, "SELECT count(*) FROM invitations"), 0);
+}
+
+#[test]
+fn an_invitation_needs_a_database_that_the_server_has_prepared() {
+    let database = database(TestDatabase::empty());
+
+    let output = invite(database.url(), &[]);
+
+    assert!(!output.status.success());
+    assert_eq!(output.stdout, b"");
+    let messages = String::from_utf8(output.stderr).expect("UTF-8");
+    assert!(messages.contains("start the server once"), "{messages}");
+}
+
+#[test]
+fn a_public_url_with_http_for_another_host_stops_the_start_and_the_command() {
+    let database = database(TestDatabase::migrated());
+    let insecure = "http://ferrix.example.com";
+
+    let message = failed_start(
+        ferrix()
+            .env("FERRIX_DATABASE_URL", database.url())
+            .env("FERRIX_PUBLIC_URL", insecure),
+    );
+    assert!(
+        message.contains("FERRIX_PUBLIC_URL must start with https://"),
+        "{message}"
+    );
+
+    let output = ferrix()
+        .env("FERRIX_DATABASE_URL", database.url())
+        .env("FERRIX_PUBLIC_URL", insecure)
+        .args(["admin", "invite"])
+        .output()
+        .expect("ferrix should run");
+    assert!(!output.status.success());
+    let messages = String::from_utf8(output.stderr).expect("UTF-8");
+    assert!(
+        messages.contains("FERRIX_PUBLIC_URL must start with https://"),
+        "{messages}"
+    );
+    assert_eq!(count(&database, "SELECT count(*) FROM invitations"), 0);
+}
+
+#[test]
+fn a_public_url_with_a_password_stops_the_start_without_revealing_it() {
+    // `failed_start` checks that `secret` does not appear.
+    let message = failed_start(
+        ferrix()
+            .env("FERRIX_DATABASE_URL", "postgres://ferrix@127.0.0.1/ferrix")
+            .env("FERRIX_PUBLIC_URL", "https://ferrix:secret@example.com"),
+    );
+
+    assert!(message.contains("FERRIX_PUBLIC_URL"), "{message}");
 }

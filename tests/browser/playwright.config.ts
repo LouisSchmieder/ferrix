@@ -39,6 +39,7 @@ export default defineConfig({
             url: `${SERVER}/-/health`,
             env: {
               FERRIX_DATABASE_URL: DATABASE_URL,
+              FERRIX_PUBLIC_URL: SERVER,
               FERRIX_LISTEN_ADDRESS: `127.0.0.1:${SERVER_PORT}`,
             },
             reuseExistingServer: false,

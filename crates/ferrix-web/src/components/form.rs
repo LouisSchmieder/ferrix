@@ -10,7 +10,7 @@ mod text_field;
 pub use checkbox::Checkbox;
 pub use select::{Select, SelectOption};
 pub use text_area::TextArea;
-pub use text_field::{TextField, TextFieldKind};
+pub use text_field::{TextField, TextFieldKind, TextFieldProps};
 
 use leptos::prelude::*;
 

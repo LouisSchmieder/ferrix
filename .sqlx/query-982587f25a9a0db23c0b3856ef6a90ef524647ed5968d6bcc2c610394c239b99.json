@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                           SELECT FROM invitations\n                           WHERE token_hash = $1\n                               AND used_at IS NULL\n                               AND revoked_at IS NULL\n                               AND (expires_at IS NULL OR expires_at > now())\n                       ) AS \"open!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "open!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "982587f25a9a0db23c0b3856ef6a90ef524647ed5968d6bcc2c610394c239b99"
+}
