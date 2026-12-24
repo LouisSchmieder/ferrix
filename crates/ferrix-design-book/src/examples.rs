@@ -501,6 +501,16 @@ fn text_area() -> Component {
                 },
             },
             Example {
+                slug: "long",
+                title: "With a long text",
+                view: || {
+                    view! {
+<TextArea id="text-area-long" name="description" label="Description" value="The backend of the shop.\n".repeat(30)/>
+}
+.into_any()
+                },
+            },
+            Example {
                 slug: "disabled",
                 title: "Disabled",
                 view: || {
@@ -584,6 +594,16 @@ fn select() -> Component {
                         />
                     }
                     .into_any()
+                },
+            },
+            Example {
+                slug: "long",
+                title: "With a long choice",
+                view: || {
+                    view! {
+<Select id="select-long" name="project" label="Project" options=vec![SelectOption::new("1", "acme/platform/payments/reconciliation-service-for-monthly-statements"), SelectOption::new("2", "acme/backend")]/>
+}
+.into_any()
                 },
             },
             Example {
@@ -697,6 +717,16 @@ fn checkbox() -> Component {
                         />
                     }
                     .into_any()
+                },
+            },
+            Example {
+                slug: "error-checked",
+                title: "Checked, with an error",
+                view: || {
+                    view! {
+<Checkbox id="checkbox-error-checked" name="admin" label="Give admin rights" checked=true error="Only an instance admin can give admin rights."/>
+}
+.into_any()
                 },
             },
         ],

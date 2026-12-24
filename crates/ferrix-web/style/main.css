@@ -25,6 +25,7 @@
   --color-text-muted: light-dark(#6c6c6c, #989898);
   --color-accent: light-dark(#161616, #eeeeee);
   --color-accent-bg: light-dark(#1d1d1d, #ebebeb);
+  --color-accent-bg-hover: light-dark(#343434, #d6d6d6);
   --color-accent-fg: light-dark(#fafafa, #161616);
   --color-accent-soft: light-dark(#f1f1f1, #242424);
   --color-focus: light-dark(#161616, #eeeeee);
@@ -32,6 +33,7 @@
   --color-success-bg: light-dark(#e0f7e5, #122f1b);
   --color-failure-fg: light-dark(#a11732, #ffa9ab);
   --color-failure-bg: light-dark(#ffebea, #44161a);
+  --color-failure-bg-hover: light-dark(#f8dadb, #532226);
   --color-pending-fg: light-dark(#774f00, #e9bb7c);
   --color-pending-bg: light-dark(#feeed8, #362407);
   --color-neutral-fg: light-dark(#6c6c6c, #989898);
@@ -117,6 +119,7 @@
     --color-text-muted: light-dark(#3b3b3b, #d9d9d9);
     --color-accent: light-dark(#000000, #ffffff);
     --color-accent-bg: light-dark(#000000, #ffffff);
+    --color-accent-bg-hover: light-dark(#262626, #d9d9d9);
     --color-accent-fg: light-dark(#ffffff, #000000);
     --color-accent-soft: light-dark(#e3e3e3, #262626);
     --color-focus: light-dark(#000000, #ffffff);
@@ -124,6 +127,7 @@
     --color-success-bg: light-dark(#e0f5e7, #00290f);
     --color-failure-fg: light-dark(#7a0019, #ffc7d0);
     --color-failure-bg: light-dark(#ffe5ea, #3d0010);
+    --color-failure-bg-hover: light-dark(#f4d3d9, #4d1020);
     --color-pending-fg: light-dark(#5a3300, #ffd98c);
     --color-pending-bg: light-dark(#fff0d1, #2e1d00);
     --color-neutral-fg: light-dark(#303030, #e0e0e0);
@@ -211,18 +215,37 @@
     calc(100% - 24px) 100%;
 }
 
+/* The transition of a button: its colours change as fast as those of other controls, and pressing it
+   moves it faster. */
+@utility transition-press {
+  transition-property: translate, color, background-color, border-color, box-shadow, opacity;
+  transition-duration: var(--transition-duration-fast), var(--transition-duration-normal),
+    var(--transition-duration-normal), var(--transition-duration-normal),
+    var(--transition-duration-normal), var(--transition-duration-normal);
+  transition-timing-function: var(--ease-out);
+}
+
 /* A `<select>` without the arrow of the browser, for which `Select` shows an icon. Where the browser
    can style the open list, too, it looks like our menus; elsewhere, as in Firefox, it stays the list
    of the browser. */
 @utility select-list {
   appearance: none;
-  /* As a block with its text in the middle, a text that is too long ends in an ellipsis. */
+  /* As a block with its text in the middle, a text that is too long ends in an ellipsis in Firefox;
+     the button inside does the same for the others. */
   display: block;
   align-content: center;
   @supports (appearance: base-select) {
     &,
     &::picker(select) {
       appearance: base-select;
+    }
+    & > button {
+      display: block;
+      width: 100%;
+      overflow: hidden;
+      text-align: start;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     &::picker-icon {
       display: none;
@@ -238,9 +261,9 @@
       box-shadow: var(--shadow-lg);
       opacity: 0;
       transition:
-        opacity var(--transition-duration-fast) var(--ease-out),
-        overlay var(--transition-duration-fast) allow-discrete,
-        display var(--transition-duration-fast) allow-discrete;
+        opacity var(--transition-duration-slow) var(--ease-out),
+        overlay var(--transition-duration-slow) allow-discrete,
+        display var(--transition-duration-slow) allow-discrete;
     }
     &:open::picker(select) {
       opacity: 1;
@@ -248,7 +271,7 @@
         opacity: 0;
       }
     }
-    & option {
+    & > option {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -260,15 +283,15 @@
         min-height: 40px;
       }
     }
-    & option:hover,
-    & option:focus-visible {
+    & > option:hover,
+    & > option:focus-visible {
       background-color: var(--color-hover);
     }
-    & option:focus-visible {
+    & > option:focus-visible {
       outline-offset: calc(-1 * var(--focus-width));
     }
     /* The mark of the selected choice, after its text, drawn like that of a checkbox. */
-    & option::checkmark {
+    & > option::checkmark {
       content: "";
       order: 1;
       flex: none;

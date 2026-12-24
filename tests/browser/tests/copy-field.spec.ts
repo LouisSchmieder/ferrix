@@ -44,6 +44,48 @@ test("the button copies the value and says so for a moment", async ({ page, cont
   await expect(target).toHaveValue(VALUE);
 });
 
+test.describe("with a clipboard that the test controls", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      Clipboard.prototype.writeText = () =>
+        document.documentElement.dataset.refuse === undefined
+          ? Promise.resolve()
+          : Promise.reject(new DOMException("refused", "NotAllowedError"));
+    });
+    await page.goto(EXAMPLE);
+    await waitForIslands(page);
+    await copyButton(page).click();
+    await expect(page.locator(".book-canvas").getByRole("status")).toHaveText("Copied");
+  });
+
+  test("a second click confirms for the whole time again", async ({ page }) => {
+    // Measured in the page, so that a slow machine changes nothing. The clock of Playwright does not
+    // work here: its timers have numbers that are too large for WASM, which then cannot stop them.
+    const status = page.locator(".book-canvas").getByRole("status");
+    await status.evaluate((element) => {
+      new MutationObserver(() => {
+        element.setAttribute(element.textContent ? "data-shown" : "data-emptied", String(performance.now()));
+      }).observe(element, { childList: true, characterData: true, subtree: true });
+    });
+    await page.waitForTimeout(1000);
+    await copyButton(page).click();
+    await expect(status).toHaveAttribute("data-shown");
+    await expect(status).toBeEmpty();
+    const time = async (name: string) => Number(await status.getAttribute(name));
+    // 2 seconds, or 1 if the timer of the first click still ran.
+    expect((await time("data-emptied")) - (await time("data-shown"))).toBeGreaterThan(1700);
+  });
+
+  test("a refusal takes back an earlier confirmation", async ({ page }) => {
+    await page.evaluate(() => {
+      document.documentElement.dataset.refuse = "";
+    });
+    await copyButton(page).click();
+    await expect(field(page)).toBeFocused();
+    await expect(page.locator(".book-canvas").getByRole("status")).toBeEmpty();
+  });
+});
+
 const REFUSALS = [
   {
     name: "the browser refuses to copy",

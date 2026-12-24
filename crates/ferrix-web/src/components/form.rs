@@ -58,6 +58,16 @@ impl Description {
         }
     }
 
+    /// The border of a checkbox or switch, which takes the colour of its surface when checked, but
+    /// never hides an error.
+    fn toggle_border(&self) -> &'static str {
+        if self.error.is_some() {
+            "border-failure-fg"
+        } else {
+            "border-border-strong checked:border-accent-bg hover:not-disabled:not-checked:border-text-muted"
+        }
+    }
+
     /// The texts themselves. An error appears with an icon, as every status colour does.
     fn view(self) -> impl IntoView {
         let help = self.help.map(|(id, text)| {
@@ -89,9 +99,9 @@ const LINE: &str = "h-9 pointer-coarse:h-10";
 const LABEL: &str = "font-medium";
 /// The classes around a label, its field and their texts.
 const FIELD: &str = "flex w-full max-w-sm flex-col gap-1.5";
-/// The classes of a checkbox and a switch, after those of their shape. On touch screens an invisible
-/// area around the control takes taps, too.
-const TOGGLE: &str = "relative shrink-0 appearance-none border bg-panel transition checked:border-accent-bg checked:bg-accent-bg disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5";
+/// The classes of a checkbox and a switch, after those of their shape and border. On touch screens an invisible
+/// area of at least 40px around the control takes taps, too.
+const TOGGLE: &str = "relative shrink-0 appearance-none border bg-panel transition checked:bg-accent-bg disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-3";
 
 /// A checkbox or switch with its label and texts to the right.
 fn toggle(

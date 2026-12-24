@@ -56,22 +56,22 @@ pub fn CopyField(
         let value = value.clone();
         let reset = StoredValue::new(None::<TimeoutHandle>);
         move |_| {
+            // Takes back the confirmation of an earlier click, so that screen readers announce the
+            // next one and a refusal does not look like a success.
+            if let Some(earlier) = reset.get_value() {
+                earlier.clear();
+            }
+            copied.set(false);
             let value = value.clone();
             leptos::task::spawn_local(async move {
-                if !browser::copy(&value).await {
-                    if let Some(element) = element.get_untracked() {
-                        let _ = element.focus();
-                        element.select();
-                    }
-                    return;
+                if browser::copy(&value).await {
+                    copied.set(true);
+                    let handle = set_timeout_with_handle(move || copied.set(false), CONFIRMATION);
+                    reset.set_value(handle.ok());
+                } else if let Some(element) = element.get_untracked() {
+                    let _ = element.focus();
+                    element.select();
                 }
-                copied.set(true);
-                // A second click starts the time again.
-                if let Some(earlier) = reset.get_value() {
-                    earlier.clear();
-                }
-                let handle = set_timeout_with_handle(move || copied.set(false), CONFIRMATION);
-                reset.set_value(handle.ok());
             });
         }
     };

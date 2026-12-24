@@ -4,11 +4,14 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { DESIGN_BOOK } from "../addresses.ts";
+import { storeAppearance } from "../support.ts";
 
 const canvas = (page: Page) => page.locator(".book-canvas");
+// Not by its role: the field contains a copy of the selected choice, in WebKit with every option.
+const choice = (page: Page, label: string) => canvas(page).locator("select > option", { hasText: label });
 const height = async (element: Locator) => (await element.boundingBox())?.height;
 
-const CONTROLS = ["button", "input:not([type=checkbox])", "select"];
+const CONTROLS = ["button[type=submit]", "input:not([type=checkbox])", "select"];
 
 for (const { screen, touch, expected } of [
   { screen: "with a mouse", touch: false, expected: 36 },
@@ -31,6 +34,26 @@ for (const { screen, touch, expected } of [
       const box = await canvas(page).getByRole("button", { name: "Close" }).boundingBox();
       expect([box?.width, box?.height]).toEqual([expected, expected]);
     });
+
+    test(`a choice in the list of a select is at least ${touch ? 40 : 32}px high`, async ({ page, browserName }) => {
+      test.skip(browserName === "firefox", "Firefox does not style the list");
+      await page.goto(`${DESIGN_BOOK}select/filled/`);
+      await canvas(page).getByLabel("Role").click();
+      const option = choice(page, "Reader");
+      await expect(option).toBeVisible();
+      expect(await height(option)).toBe(touch ? 40 : 32);
+    });
+
+    for (const address of ["checkbox/empty/", "switch/off/"]) {
+      test(`a tap beside the control of ${address} ${touch ? "changes" : "does not change"} it`, async ({ page }) => {
+        await page.goto(DESIGN_BOOK + address);
+        const control = canvas(page).locator("input");
+        const box = await control.boundingBox();
+        // 9px above the control, which is outside its label, too.
+        await page.mouse.click((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) - 9);
+        await expect(control).toBeChecked({ checked: touch });
+      });
+    }
   });
 }
 
@@ -53,7 +76,7 @@ test("a choice can be made in the list of a select with the keyboard", async ({ 
   test.skip(browserName === "firefox", "Firefox does not style the list");
   await page.goto(`${DESIGN_BOOK}select/filled/`);
   const field = canvas(page).getByLabel("Role");
-  const option = canvas(page).getByRole("option", { name: "Maintainer" });
+  const option = choice(page, "Maintainer");
 
   await field.focus();
   await page.keyboard.press("Space");
@@ -93,5 +116,111 @@ for (const { motion, turning } of [
       );
       expect(animations > 0, address).toBe(turning);
     }
+  });
+}
+
+/** The value of a CSS property of an element, or of its `::before`. */
+const style = (element: Locator, property: string, pseudo?: string) =>
+  element.evaluate(
+    (element, [property, pseudo]) => getComputedStyle(element, pseudo).getPropertyValue(property ?? ""),
+    [property, pseudo] as const,
+  );
+
+test("a link in running text is underlined, a quiet one only under the pointer", async ({ page }) => {
+  await page.goto(`${DESIGN_BOOK}link/standard/`);
+  expect(await style(canvas(page).getByRole("link"), "text-decoration-line")).toBe("underline");
+
+  await page.goto(`${DESIGN_BOOK}link/quiet/`);
+  const quiet = canvas(page).getByRole("link");
+  expect(await style(quiet, "text-decoration-line")).toBe("none");
+  await quiet.hover();
+  expect(await style(quiet, "text-decoration-line")).toBe("underline");
+});
+
+test("the mark of a checkbox and the thumb of a switch follow the state", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`${DESIGN_BOOK}text-field/in-form/`);
+
+  const checkbox = canvas(page).getByRole("checkbox");
+  expect(await style(checkbox, "scale", "::before")).toMatch(/^0\b/);
+  await checkbox.check();
+  expect(await style(checkbox, "scale", "::before")).toMatch(/^1\b/);
+
+  const control = canvas(page).getByRole("switch");
+  const offset = async () => Number.parseFloat(await style(control, "translate", "::before")) || 0;
+  expect(await offset()).toBe(0);
+  await control.check();
+  expect(await offset()).toBe(16);
+});
+
+test("a checked box with an error keeps the edge of an error", async ({ page }) => {
+  await page.goto(`${DESIGN_BOOK}checkbox/error/`);
+  const expected = await style(canvas(page).getByRole("checkbox"), "border-top-color");
+  await page.goto(`${DESIGN_BOOK}checkbox/error-checked/`);
+  const checkbox = canvas(page).getByRole("checkbox");
+  expect(await style(checkbox, "border-top-color")).toBe(expected);
+  expect(await style(checkbox, "border-top-color")).not.toBe(await style(checkbox, "background-color"));
+});
+
+test("a control that is on keeps its edge under the pointer", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`${DESIGN_BOOK}switch/on/`);
+  const control = canvas(page).getByRole("switch");
+  await control.hover();
+  expect(await style(control, "border-top-color")).toBe(await style(control, "background-color"));
+});
+
+test("a long choice of a select ends in an ellipsis before the icon", async ({ page, browserName }) => {
+  await page.goto(`${DESIGN_BOOK}select/long/`);
+  const field = canvas(page).getByLabel("Project");
+  // Firefox shows the text in the field itself, the others in a button inside.
+  const text = browserName === "firefox" ? field : field.locator("button");
+  expect(await style(text, "text-overflow")).toBe("ellipsis");
+  expect(await style(text, "overflow-x")).not.toBe("visible");
+  if (browserName !== "firefox") {
+    // WebKit puts a copy of the option into the button, which cuts the text off instead.
+    const cutOff = await text.evaluate((element) =>
+      [element, ...element.querySelectorAll("*")].some(
+        (part) => part.scrollWidth > part.clientWidth && getComputedStyle(part).textOverflow === "ellipsis",
+      ),
+    );
+    expect(cutOff, "the text is cut off with an ellipsis").toBe(true);
+    const [shown, icon] = [await text.boundingBox(), await canvas(page).locator("svg").boundingBox()];
+    expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(icon?.x ?? 0);
+  }
+});
+
+test("a click on the icon of a select reaches the field", async ({ page }) => {
+  await page.goto(`${DESIGN_BOOK}select/filled/`);
+  const icon = await canvas(page).locator("svg").boundingBox();
+  const reached = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x ?? 0, y ?? 0)?.closest("select")?.id,
+    [(icon?.x ?? 0) + 8, (icon?.y ?? 0) + 8],
+  );
+  expect(reached).toBe("select-filled");
+});
+
+test("pressing is faster than a change of colour, and a switch slower", async ({ page }) => {
+  await page.goto(`${DESIGN_BOOK}button/primary/`);
+  const button = canvas(page).getByRole("button");
+  expect(await style(button, "transition-property")).toMatch(/^translate, color/);
+  expect(await style(button, "transition-duration")).toMatch(/^0\.1s, 0\.15s/);
+
+  await page.goto(`${DESIGN_BOOK}switch/off/`);
+  const control = canvas(page).getByRole("switch");
+  expect(await style(control, "transition-duration")).toBe("0.2s");
+  expect(await style(control, "transition-duration", "::before")).toBe("0.2s");
+});
+
+for (const { theme, edge } of [
+  { theme: "standard", edge: false },
+  { theme: "high-contrast", edge: true },
+] as const) {
+  test(`the danger button has ${edge ? "an" : "no"} edge in the theme ${theme}`, async ({ page }) => {
+    await storeAppearance(page, theme, "light");
+    await page.goto(`${DESIGN_BOOK}button/danger/`);
+    const button = canvas(page).getByRole("button");
+    const [border, text] = [await style(button, "border-top-color"), await style(button, "color")];
+    expect(border === text).toBe(edge);
   });
 }

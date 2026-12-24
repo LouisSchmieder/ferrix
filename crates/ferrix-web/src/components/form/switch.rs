@@ -31,8 +31,8 @@ pub fn Switch(
 ) -> impl IntoView {
     let description = Description::new(&id, help, None);
     let class = format!(
-        "flex h-5 w-9 items-center rounded-full p-0.5 {TOGGLE} {} {THUMB}",
-        description.border()
+        "flex h-5 w-9 items-center rounded-full p-0.5 duration-slow {TOGGLE} {} {THUMB}",
+        description.toggle_border()
     );
     let input = view! {
         <input
@@ -51,7 +51,7 @@ pub fn Switch(
 }
 
 /// The part that moves. Its edge is only visible with forced colours, which drop its background.
-const THUMB: &str = "before:size-3.5 before:rounded-full before:border before:border-transparent before:bg-text-muted before:transition checked:before:translate-x-4 checked:before:bg-accent-fg";
+const THUMB: &str = "before:size-3.5 before:rounded-full before:border before:border-transparent before:bg-text-muted before:transition before:duration-slow checked:before:translate-x-4 checked:before:bg-accent-fg";
 
 #[cfg(all(test, feature = "ssr"))]
 mod tests {

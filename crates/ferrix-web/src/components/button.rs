@@ -20,14 +20,14 @@ impl ButtonVariant {
     fn class(self) -> &'static str {
         match self {
             Self::Primary => {
-                "border-transparent bg-accent-bg text-accent-fg shadow-sm hover:not-disabled:bg-accent-bg/90"
+                "border-transparent bg-accent-bg text-accent-fg shadow-sm hover:not-disabled:bg-accent-bg-hover"
             }
             Self::Secondary => {
                 "border-border bg-panel text-text shadow-sm hover:not-disabled:bg-hover"
             }
-            // The hover mixes in so little of the text colour that the text keeps its contrast.
+            // Its surface hardly stands out from a panel, so the theme with high contrast adds an edge.
             Self::Danger => {
-                "border-transparent bg-failure-bg text-failure-fg hover:not-disabled:bg-[color-mix(in_oklab,var(--color-failure-bg)_92%,var(--color-failure-fg))]"
+                "border-transparent bg-failure-bg text-failure-fg in-data-[theme=high-contrast]:border-failure-fg hover:not-disabled:bg-failure-bg-hover"
             }
             Self::Ghost => "border-transparent text-text hover:not-disabled:bg-hover",
         }
@@ -36,7 +36,7 @@ impl ButtonVariant {
     /// The classes of a button of this variant, without its width. It is higher on touch screens.
     pub(super) fn classes(self) -> String {
         format!(
-            "inline-flex h-9 pointer-coarse:h-10 shrink-0 items-center justify-center gap-2 rounded-md border font-medium transition active:not-disabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 {}",
+            "inline-flex h-9 pointer-coarse:h-10 shrink-0 items-center justify-center gap-2 rounded-md border font-medium transition-press active:not-disabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 {}",
             self.class()
         )
     }

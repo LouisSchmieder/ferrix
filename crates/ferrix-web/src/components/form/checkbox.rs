@@ -32,7 +32,7 @@ pub fn Checkbox(
     let description = Description::new(&id, help, error);
     let class = format!(
         "mt-px grid size-4.5 place-items-center rounded-[5px] {TOGGLE} {} {CHECK_MARK}",
-        description.border()
+        description.toggle_border()
     );
     let input = view! {
         <input
