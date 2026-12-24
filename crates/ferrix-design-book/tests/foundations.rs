@@ -50,7 +50,12 @@ fn every_token_is_shown() {
         .into_iter()
         // What Tailwind uses for a transition without a duration of its own, one of the shown ones.
         .filter(|name| !name.starts_with("default-transition"))
-        .filter(|name| !html.contains(&format!("<code>{name}</code>")))
+        .filter(|name| {
+            // The stylesheet of the design book uses these; every other sample names its token.
+            let in_stylesheet = name.starts_with("focus-") || *name == "ease-out";
+            let sample = in_stylesheet || html.contains(&format!("var(--{name})"));
+            !sample || !html.contains(&format!("<code>{name}</code>"))
+        })
         .collect();
 
     assert!(
@@ -91,9 +96,11 @@ fn every_colour_reaches_its_contrast_in_both_themes_light_and_dark() {
         ] {
             let tokens = tokens(variant.starts_with("high"), variant.ends_with("dark"));
             let color = |name: &str| {
-                *tokens
+                tokens
                     .get(name)
-                    .unwrap_or_else(|| panic!("no colour {name} in {variant}"))
+                    .copied()
+                    .flatten()
+                    .unwrap_or_else(|| panic!("no readable colour {name} in {variant}"))
             };
             for background in pair.backgrounds {
                 let actual = contrast(color(pair.foreground), color(background));
@@ -107,6 +114,25 @@ fn every_colour_reaches_its_contrast_in_both_themes_light_and_dark() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn the_table_shows_the_lowest_contrast_in_each_theme_and_mode() {
+    let html = foundations();
+
+    let row = html
+        .split("<tr")
+        .find(|row| row.contains("<code>text-muted</code>"))
+        .expect("the row of text-muted");
+    // `hover` is the background with the lowest contrast: #6c6c6c on #f1f1f1, #989898 on #242424,
+    // #3b3b3b on #e3e3e3 and #d9d9d9 on #262626, each after the limit of its theme.
+    let values: Vec<&str> = row
+        .split("<td>")
+        .skip(3)
+        .filter_map(|cell| cell.split("</td>").next())
+        .collect();
+
+    assert_eq!(values, ["4.5", "4.6", "5.3", "7", "8.7", "10.7"]);
 }
 
 #[test]
@@ -127,8 +153,6 @@ fn every_colour_that_has_to_stand_out_is_checked() {
                 .iter()
                 .any(|pair| pair.foreground == *name || pair.backgrounds.contains(name))
         })
-        // The line between parts of a page carries no information in the standard theme.
-        .filter(|name| *name != "border")
         .collect();
 
     assert!(

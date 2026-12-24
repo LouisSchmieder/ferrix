@@ -111,7 +111,7 @@
     --color-panel: light-dark(#ffffff, #000000);
     --color-panel-subtle: light-dark(#f0f0f0, #141414);
     --color-hover: light-dark(#e3e3e3, #262626);
-    --color-border: light-dark(#6b6b6b, #9c9c9c);
+    --color-border: light-dark(#666666, #9c9c9c);
     --color-border-strong: light-dark(#000000, #ffffff);
     --color-text: light-dark(#000000, #ffffff);
     --color-text-muted: light-dark(#3b3b3b, #d9d9d9);

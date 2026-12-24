@@ -150,7 +150,10 @@ const fn pair(
 
 const SURFACES: &[&str] = &["page", "panel", "panel-subtle", "hover"];
 
-/// Every combination of colours that components may use.
+const STATUS_BACKGROUNDS: &[&str] = &["success-bg", "failure-bg", "pending-bg", "info-bg"];
+
+/// Every combination of colours that components may use. The edge of a control counts against the
+/// surface around it, not against the control itself, whose background changes under the pointer.
 pub const CONTRASTS: &[ContrastPair] = &[
     pair("text", SURFACES, ContrastKind::Text),
     pair("text-muted", SURFACES, ContrastKind::Text),
@@ -160,7 +163,11 @@ pub const CONTRASTS: &[ContrastPair] = &[
     pair("accent-bg", SURFACES, ContrastKind::Shape),
     pair("focus", SURFACES, ContrastKind::Shape),
     pair("border-strong", &["page", "panel"], ContrastKind::Shape),
-    pair("border", &["page", "panel"], ContrastKind::Divider),
+    pair(
+        "border",
+        &["page", "panel", "panel-subtle"],
+        ContrastKind::Divider,
+    ),
     pair("success-fg", &["success-bg"], ContrastKind::Text),
     pair("success-fg", SURFACES, ContrastKind::Text),
     pair("failure-fg", &["failure-bg"], ContrastKind::Text),
@@ -170,11 +177,8 @@ pub const CONTRASTS: &[ContrastPair] = &[
     pair("info-fg", &["info-bg"], ContrastKind::Text),
     pair("info-fg", SURFACES, ContrastKind::Text),
     pair("neutral-fg", &["neutral-bg"], ContrastKind::Text),
-    pair(
-        "text",
-        &["success-bg", "failure-bg", "pending-bg", "info-bg"],
-        ContrastKind::Text,
-    ),
+    pair("text", STATUS_BACKGROUNDS, ContrastKind::Text),
+    pair("accent", STATUS_BACKGROUNDS, ContrastKind::Text),
     pair("brand", &["page", "panel"], ContrastKind::Shape),
 ];
 
@@ -195,8 +199,9 @@ fn declarations(start: &str) -> impl Iterator<Item = (&'static str, &'static str
 const STANDARD: &str = "@theme static {";
 const HIGH_CONTRAST: &str = ":root[data-theme=\"high-contrast\"] {";
 
-/// The colours of a theme in one mode, by their names without `color-`.
-pub fn tokens(high_contrast: bool, dark: bool) -> BTreeMap<&'static str, Color> {
+/// The colours of a theme in one mode, by their names without `color-`. One that cannot be read is
+/// `None`, so that it does not pass for the colour of the standard theme.
+pub fn tokens(high_contrast: bool, dark: bool) -> BTreeMap<&'static str, Option<Color>> {
     let overrides = high_contrast
         .then(|| declarations(HIGH_CONTRAST))
         .into_iter()
@@ -204,7 +209,8 @@ pub fn tokens(high_contrast: bool, dark: bool) -> BTreeMap<&'static str, Color> 
     declarations(STANDARD)
         .chain(overrides)
         .filter_map(|(name, value)| {
-            let name = name.strip_prefix("color-")?;
+            // `--color-*` only removes the colours of Tailwind.
+            let name = name.strip_prefix("color-").filter(|name| *name != "*")?;
             let variants = value
                 .strip_prefix("light-dark(")
                 .and_then(|value| value.strip_suffix(')'))
@@ -214,7 +220,7 @@ pub fn tokens(high_contrast: bool, dark: bool) -> BTreeMap<&'static str, Color> 
                 Some((value, _)) => value,
                 None => value,
             };
-            Some((name, Color::parse(value)?))
+            Some((name, Color::parse(value)))
         })
         .collect()
 }
@@ -314,15 +320,13 @@ fn colours() -> impl IntoView {
 /// than it is.
 fn lowest(pair: &ContrastPair, high_contrast: bool, dark: bool) -> String {
     let tokens = tokens(high_contrast, dark);
+    let color = |name| tokens.get(name).copied().flatten();
     pair.backgrounds
         .iter()
-        .filter_map(|background| {
-            Some(contrast(
-                *tokens.get(pair.foreground)?,
-                *tokens.get(background)?,
-            ))
-        })
-        .reduce(f64::min)
+        .map(|background| Some(contrast(color(pair.foreground)?, color(background)?)))
+        // Nothing rather than a value that leaves out a background.
+        .collect::<Option<Vec<f64>>>()
+        .and_then(|contrasts| contrasts.into_iter().reduce(f64::min))
         .map(|value| format!("{:.1}", (value * 10.0).floor() / 10.0))
         .unwrap_or_default()
 }

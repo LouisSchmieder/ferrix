@@ -94,7 +94,7 @@ Rules ([ADR-0004](adr/0004-crate-per-domain.md)):
 - Without JavaScript, the standard theme and the mode "system" apply.
 - Components use the design tokens in `crates/ferrix-web/style/main.css` through Tailwind classes such as `bg-panel`, never fixed colours, so that another theme is only another set of tokens. That file removes Tailwind's own palette.
 - The standard theme is made of neutral greys, with a black main button in light and a white one in dark. Colour is left to status, and the rust of the token `brand` to the logo. Links have the colour of the text, so they need their underline.
-- In the standard theme, text reaches a contrast of 4.5:1, and shapes that someone has to recognise, such as the edge of a field or the focus, 3:1. In the theme with high contrast it is 7:1 and 5:1, the latter for every border, and there are no shadows. A test checks every combination of colours listed in `crates/ferrix-design-book/src/foundations.rs`; a new combination goes into that list.
+- In the standard theme, text reaches a contrast of 4.5:1, and shapes that someone has to recognise, such as the edge of a field or the focus, 3:1. In the theme with high contrast it is 7:1 and 5:1, the latter for every border, and there are no shadows. The edge of a control is measured against the surface around it. A test checks every combination of colours listed in `crates/ferrix-design-book/src/foundations.rs`; a new combination goes into that list.
 - Transitions are CSS and use the durations of the tokens: `duration-fast` for pressing, `duration-normal` for hover and colours, `duration-slow` for menus, dialogs and switches. With `prefers-reduced-motion` they are all 0, so a fixed duration such as `duration-150` is wrong.
 
 ## Design book
