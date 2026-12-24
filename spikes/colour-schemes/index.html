@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ferrix colour schemes</title>
+<meta name="claude:search" content="A colour scheme selector for Ferrix, a self-hosted Git platform. Pick a scheme or adjust its hues with sliders, see the result on an invitation form, a merge request and a set of components in light and dark, check the contrast and copy the design tokens as CSS. Also known as a theme picker or palette generator.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;--r:8px;--ease:cubic-bezier(.2,.8,.2,1);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+--shadow:0 1px 2px light-dark(rgb(0 0 0/.06),rgb(0 0 0/.4));--shadow-lg:0 4px 8px -2px light-dark(rgb(0 0 0/.08),rgb(0 0 0/.5)),0 16px 32px -8px light-dark(rgb(0 0 0/.16),rgb(0 0 0/.6))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page,#fff);color:var(--text,#111);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}ul,ol{list-style:none}
+button,input,select{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{flex:none}
+
+/* The tool around the drafts */
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;padding:20px 24px 16px}
+.top h1{font-size:28px;line-height:1.1;letter-spacing:-.02em;margin-right:auto}
+.top p{color:var(--text-muted);margin-top:4px;max-width:62ch}
+.presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;padding:0 24px 20px}
+.preset{display:grid;gap:10px;text-align:left;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--panel);cursor:pointer;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s,translate .15s}
+.preset:hover{border-color:var(--border-strong)}.preset:active{translate:0 1px}
+.preset[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.preset b{font-size:15px}.preset span{color:var(--text-muted);font-size:13px}
+.preset i{display:flex;height:36px;border-radius:6px;overflow:hidden}.preset i u{flex:1}.preset i u:nth-child(4){flex:2}
+.work{display:grid;grid-template-columns:272px minmax(0,1fr);border-top:1px solid var(--border)}
+.controls{padding:20px 24px;border-right:1px solid var(--border);display:grid;gap:18px;align-content:start;background:var(--panel)}
+.controls h2{font-size:14px}
+.ctl{display:grid;gap:6px}.ctl label,.ctl .lab{display:flex;justify-content:space-between;font-weight:500;font-size:13px}
+.ctl output{color:var(--text-muted);font-variant-numeric:tabular-nums;font-weight:400}
+input[type=range]{appearance:none;width:100%;height:28px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:var(--track,var(--hover))}
+input[type=range]::-moz-range-track{height:10px;border-radius:5px;background:var(--track,var(--hover))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:20px;height:20px;margin-top:-5px;border-radius:50%;background:#fff;border:1px solid #777;box-shadow:0 1px 3px rgb(0 0 0/.3)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:1px solid #777;box-shadow:0 1px 3px rgb(0 0 0/.3)}
+input[type=range]:disabled{opacity:.4;cursor:not-allowed}
+.seg{display:inline-flex;padding:3px;gap:2px;border-radius:9px;background:var(--hover)}
+.seg button{border:0;background:none;padding:5px 10px;border-radius:6px;cursor:pointer;color:var(--text-muted);font-weight:500;flex:1 0 auto;white-space:nowrap;transition:background .15s,color .15s}
+.seg button:hover{color:var(--text)}.seg button[aria-pressed=true]{background:var(--panel);color:var(--text);box-shadow:var(--shadow)}
+.seg button:disabled{opacity:.5;cursor:not-allowed}
+.stage{padding:20px 24px;display:grid;gap:16px;align-content:start}
+.bar{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between}
+.panes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:20px}
+.pane{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--page);color:var(--text);container-type:inline-size}
+.pane.light{color-scheme:light}.pane.dark{color-scheme:dark}
+.below{padding:28px 24px 48px;display:grid;gap:36px;border-top:1px solid var(--border)}
+.below h2{font-size:20px;letter-spacing:-.01em;margin-bottom:4px}.below .note{color:var(--text-muted);max-width:70ch;margin-bottom:14px}
+.tokens{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.tok{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--panel);font-size:13px}
+.tok div{display:flex;height:44px}.tok div u{flex:1}.tok p{padding:8px 10px}.tok code{display:block;color:var(--text-muted);font:12px/1.5 var(--mono)}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 32px}
+.checks li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;padding:7px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+.checks .bad{color:var(--failure-fg);font-weight:600}
+pre{margin:0;padding:16px;border:1px solid var(--border);border-radius:10px;background:var(--panel);overflow:auto;max-height:340px;font:12.5px/1.6 var(--mono)}
+
+/* The components of the drafts */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border:1px solid transparent;border-radius:var(--r);font-weight:500;cursor:pointer;white-space:nowrap;text-decoration:none;transition:background .15s,border-color .15s,box-shadow .15s,translate .1s,opacity .15s}
+.btn:active:not(:disabled){translate:0 1px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.pri{background:var(--accent-bg);color:var(--accent-fg);box-shadow:var(--shadow)}.btn.pri:hover:not(:disabled){background:color-mix(in oklab,var(--accent-bg) 88%,var(--panel))}
+.btn.sec{background:var(--panel);border-color:var(--border);box-shadow:var(--shadow)}.btn.sec:hover:not(:disabled){background:var(--hover)}
+.btn.ghost{background:none}.btn.ghost:hover{background:var(--hover)}
+.btn.dan{background:var(--failure-bg);color:var(--failure-fg)}.btn.dan:hover{background:color-mix(in oklab,var(--failure-bg) 88%,var(--failure-fg))}
+.btn.icon{width:36px;padding:0}
+.spin{animation:spin .8s linear infinite}@keyframes spin{to{rotate:360deg}}
+.badge{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:calc(var(--r)*.75);font-size:12px;font-weight:500;white-space:nowrap}
+.badge svg{width:12px;height:12px}
+.success{background:var(--success-bg);color:var(--success-fg)}.failure{background:var(--failure-bg);color:var(--failure-fg)}.pending{background:var(--pending-bg);color:var(--pending-fg)}.info{background:var(--info-bg);color:var(--info-fg)}.neutral{background:var(--neutral-bg);color:var(--neutral-fg)}
+.head{display:flex;align-items:center;gap:10px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;letter-spacing:-.01em;margin-right:auto}.logo svg{color:var(--brand)}
+.avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:12px}
+.body{padding:24px 20px 28px;display:grid;gap:18px}
+.crumb{display:flex;gap:6px;color:var(--text-muted);font-size:13px}.crumb b{color:var(--text);font-weight:500}
+.t1{font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.015em}.muted{color:var(--text-muted)}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:calc(var(--r)*1.5);box-shadow:var(--shadow)}
+.form{width:100%;max-width:420px;margin:8px auto;padding:24px;display:grid;gap:18px}
+.field{display:grid;gap:6px}.field label{font-weight:500}.field small{font-size:13px;color:var(--text-muted)}
+.field small.err{color:var(--failure-fg);font-weight:500;display:flex;gap:5px;align-items:center}
+.inp{width:100%;height:36px;padding:0 12px;border:1px solid var(--border-strong);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow);transition:border-color .15s,box-shadow .15s}
+.inp:hover{border-color:var(--text-muted)}
+.inp:focus-visible{outline:2px solid var(--accent);outline-offset:0;border-color:var(--accent);box-shadow:0 0 0 5px color-mix(in oklab,var(--accent) 18%,transparent)}
+.inp[aria-invalid]{border-color:var(--failure-fg)}
+.inp:disabled{opacity:.5;cursor:not-allowed}
+select.inp{appearance:none;padding-right:34px;background:var(--panel)}.sel{position:relative}.sel svg{position:absolute;right:10px;top:10px;pointer-events:none;color:var(--text-muted)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);overflow-x:auto;overflow-y:hidden}
+.tabs button{display:flex;gap:6px;align-items:center;border:0;background:none;padding:8px 12px;color:var(--text-muted);cursor:pointer;white-space:nowrap;border-bottom:2px solid transparent;transition:color .15s,border-color .2s}
+.tabs button:hover{color:var(--text)}.tabs button:focus-visible{outline-offset:-2px}.tabs button[aria-pressed=true]{color:var(--text);font-weight:500;border-color:var(--accent)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 16px;white-space:nowrap;border-bottom:1px solid var(--border)}th{font-size:13px;font-weight:500;color:var(--text-muted)}tbody tr{transition:background .12s}tbody tr:hover{background:var(--hover)}tbody tr:last-child td{border:0}
+.notice{display:flex;gap:12px;padding:12px 16px;border-radius:calc(var(--r)*1.25);border:1px solid color-mix(in oklab,currentColor 22%,transparent)}.notice p{color:var(--text)}.notice svg{margin-top:2.5px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sect{padding:18px;display:grid;gap:12px}.sect h3{font-size:13px;font-weight:500;color:var(--text-muted)}
+.lnk{color:var(--accent);text-underline-offset:3px;text-decoration-thickness:1px;transition:text-decoration-thickness .15s}.lnk:hover{text-decoration-thickness:2px}
+.check{display:flex;gap:10px;align-items:center;cursor:pointer}
+.check input{appearance:none;margin:0;border:1px solid var(--border-strong);background:var(--panel);cursor:pointer;transition:background .15s,border-color .15s}
+.check .box{width:18px;height:18px;border-radius:5px;display:grid;place-items:center}.check .box::before{content:"";width:9px;height:5px;margin-top:-2px;border:solid var(--accent-fg);border-width:0 0 2px 2px;rotate:-45deg;scale:0;transition:scale .15s var(--ease)}
+.check input:checked{background:var(--accent-bg);border-color:var(--accent-bg)}.check .box:checked::before{scale:1}
+.check .sw{width:36px;height:20px;border-radius:10px;padding:2px;display:flex;align-items:center}.check .sw::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--text-muted);transition:translate .2s var(--ease),background .15s}.check .sw:checked::before{translate:16px;background:var(--accent-fg)}
+.menu{position:relative}
+.menu ul{position:absolute;z-index:5;top:42px;left:0;min-width:190px;padding:4px;background:var(--panel);border:1px solid var(--border);border-radius:calc(var(--r)*1.25);box-shadow:var(--shadow-lg);transform-origin:top left;visibility:hidden;opacity:0;scale:.96;translate:0 -4px;transition:opacity .14s,scale .14s var(--ease),translate .14s var(--ease),visibility .14s}
+.menu.open ul{visibility:visible;opacity:1;scale:1;translate:0}
+.menu ul button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:calc(var(--r)*.75);cursor:pointer;transition:background .1s}.menu ul button:hover{background:var(--hover)}.menu .red{color:var(--failure-fg)}
+dialog{width:440px;max-width:calc(100% - 32px);padding:24px;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:calc(var(--r)*1.75);box-shadow:var(--shadow-lg);opacity:0;scale:.96;transition:opacity .18s,scale .18s var(--ease),display .18s allow-discrete,overlay .18s allow-discrete}
+dialog::backdrop{background:rgb(0 0 0/.5);opacity:0;transition:opacity .18s,display .18s allow-discrete,overlay .18s allow-discrete}
+dialog[open],dialog[open]::backdrop{opacity:1;scale:1}
+@starting-style{dialog[open]{opacity:0;scale:.96}dialog[open]::backdrop{opacity:0}}
+dialog p{margin:8px 0 22px;color:var(--text-muted)}dialog .row{justify-content:flex-end}
+@media(max-width:860px){.work{grid-template-columns:minmax(0,1fr)}.controls{border-right:0;border-bottom:1px solid var(--border);grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.controls h2{grid-column:1/-1}}
+@media(max-width:600px){.top,.presets,.controls,.stage,.below{padding-inline:16px}.seg button,.btn{min-height:40px}}
+@media(prefers-reduced-motion:reduce){*,::before,::backdrop{transition:none!important;animation-duration:0s!important}.spin{animation:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div style="margin-right:auto"><h1>Ferrix colour schemes</h1>
+  <p>Pick a starting point, then adjust it. Every colour is moved until its contrast is high enough. The content of the pages is sample data.</p></div>
+  <button class="btn sec" id="copy-choice" type="button">Copy my choice</button>
+</header>
+<div class="presets" id="presets" role="group" aria-label="Schemes"></div>
+<div class="work">
+  <section class="controls" aria-label="Adjust the scheme">
+    <h2>Adjust</h2>
+    <div class="ctl"><span class="lab">Main button</span><div class="seg" id="ink" role="group" aria-label="Main button"><button type="button" data-v="1">Black or white</button><button type="button" data-v="0">Accent</button></div></div>
+    <div id="sliders" style="display:contents"></div>
+    <button class="btn sec" id="reset" type="button">Reset this scheme</button>
+  </section>
+  <section class="stage" aria-label="Preview">
+    <div class="bar">
+      <div class="seg" id="views" role="group" aria-label="Page"><button type="button" data-v="mr">Merge request</button><button type="button" data-v="form">Invitation</button><button type="button" data-v="parts">Components</button></div>
+      <div class="seg" id="modes" role="group" aria-label="Mode"><button type="button" data-v="both">Both</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div>
+    </div>
+    <div class="panes" id="panes"></div>
+  </section>
+</div>
+<div class="below">
+  <section><h2>Contrast</h2><p class="note">WCAG 2.2 AA asks for 4.5 for text and 3 for the edge of a field. The first number is light, the second dark.</p><ul class="checks" id="checks"></ul></section>
+  <section><h2>Accent against status colours</h2><p class="note">How far the accent is from the colours of “Failed” and “Running”, as a CIEDE2000 difference, the smaller of light and dark. Below 15, I count two colours as easy to confuse; that limit is a rule of thumb and not a standard.</p><ul class="checks" id="apart"></ul></section>
+  <section><h2>Tokens</h2><p class="note">Light on the left, dark on the right.</p><div class="tokens" id="tokens"></div></section>
+  <section><div class="bar" style="margin-bottom:12px;align-items:center"><h2>CSS for <code>main.css</code></h2><button class="btn sec" id="copy-css" type="button">Copy CSS</button></div><pre id="css" tabindex="0" aria-label="CSS"></pre></section>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/culori@4.0.2/bundled/culori.umd.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), C=window.culori;
+const con=C.wcagContrast, dE=C.differenceCiede2000(), deut=C.filterDeficiencyDeuter(1);
+const hex=(l,c,h)=>C.formatHex(C.clampChroma({mode:'oklch',l,c,h},'oklch'));
+// Moves the lightness from `l` until every [background, contrast] is met, measured on the rounded hex.
+const reach=(l,step,c,h,needs)=>{let x=hex(l,c,h);while(l>0&&l<1&&!needs.every(([b,n])=>con(x,b)>=n)){l+=step;x=hex(Math.min(1,Math.max(0,l)),c,h)}return x};
+const STATUS={success:[152,.12],failure:[18,.17],pending:[75,.12],info:[250,.12]};
+
+function make(s,dark){
+  // Near white the same chroma looks much stronger, so the lightest greys get less of it.
+  const n=l=>hex(l,s.nc*(l>.97?.35:l>.94?.6:1),s.nh), d=dark?.002:-.002, t={};
+  if(dark)Object.assign(t,{page:n(.15),panel:n(.195),'panel-subtle':n(.22),hover:n(.26),border:n(.31)});
+  else Object.assign(t,{page:n(.984),panel:'#ffffff','panel-subtle':n(.978),hover:n(.958),border:n(.912)});
+  t['border-strong']=reach(dark?.45:.75,d,s.nc,s.nh,[[t.panel,3.05],[t.page,3.05]]);
+  t.text=n(dark?.95:.2);
+  t['text-muted']=reach(dark?.68:.56,d,s.nc*1.2,s.nh,[[t.hover,4.6],[t.page,4.6]]);
+  const ac=s.ink?0:s.ac;
+  t.accent=s.ink?t.text:reach(dark?.74:.55,d,s.ac,s.ah,[[t.hover,4.6],[hex(dark?.29:.95,ac*.28,s.ah),4.6]]);
+  t['accent-bg']=s.ink?n(dark?.94:.23):reach(dark?.58:.56,-.002,s.ac,s.ah,[['#ffffff',4.6]]);
+  t['accent-fg']=s.ink?n(dark?.2:.985):'#ffffff';
+  t['accent-soft']=s.ink?t.hover:hex(dark?.29:.95,s.ac*.28,s.ah);
+  for(const[k,[h,c]]of Object.entries(STATUS)){
+    const bg=t[k+'-bg']=hex(dark?.275:.955,c*(dark?.42:.28),h);
+    t[k+'-fg']=reach(dark?.82:.46,d,c*(dark?.8:1),h,[[bg,4.6],[t.hover,4.6]]);
+  }
+  t['neutral-bg']=t.hover;t['neutral-fg']=t['text-muted'];
+  t.brand=reach(dark?.68:.6,d,.16,s.bh,[[t.panel,3.05]]);
+  return t;
+}
+const TODAY=[
+ {page:'#f4f3f1',panel:'#ffffff','panel-subtle':'#faf9f8',hover:'#efedea',border:'#e3e0dc','border-strong':'#8a847e',text:'#1d1a17','text-muted':'#5f5953',accent:'#6a3fd1','accent-bg':'#6a3fd1','accent-fg':'#ffffff','accent-soft':'#efe9fd','success-bg':'#ddf4e4','success-fg':'#17612f','failure-bg':'#fde6ea','failure-fg':'#9e1631','pending-bg':'#fcefcf','pending-fg':'#7f4a07','info-bg':'#efe9fd','info-fg':'#4c2aa6','neutral-bg':'#eeebe7','neutral-fg':'#57514b',brand:'#6a3fd1'},
+ {page:'#121110',panel:'#1c1a19','panel-subtle':'#232120',hover:'#2a2826',border:'#34312e','border-strong':'#6f6963',text:'#ece8e4','text-muted':'#a9a29c',accent:'#b59cff','accent-bg':'#7656e0','accent-fg':'#ffffff','accent-soft':'#2b2342','success-bg':'#15301f','success-fg':'#8be3a7','failure-bg':'#3b161d','failure-fg':'#ffa3b1','pending-bg':'#382a0c','pending-fg':'#f4c463','info-bg':'#261f3b','info-fg':'#cdbdff','neutral-bg':'#2c2927','neutral-fg':'#c4bdb6',brand:'#b59cff'}];
+const PRESETS={
+ graphite:{name:'A Graphite',about:'Neutral, with rust only in the logo',s:{ink:1,nh:60,nc:0,ah:42,ac:.14,bh:42,r:8}},
+ steel:{name:'B Steel',about:'Cool greys and steel blue',s:{ink:0,nh:250,nc:.012,ah:248,ac:.12,bh:248,r:8}},
+ rust:{name:'C Rust',about:'Warm greys and copper',s:{ink:0,nh:55,nc:.008,ah:42,ac:.14,bh:42,r:8}},
+ today:{name:'Today',about:'The current violet, for comparison',s:{ink:0,nh:60,nc:.006,ah:292,ac:.2,bh:292,r:8},fixed:TODAY}};
+const SLIDERS=[['nh','Grey hue',0,360,1],['nc','Grey tint',0,.03,.001],['ah','Accent hue',0,360,1],['ac','Accent strength',.03,.22,.005],['bh','Logo hue',0,360,1],['r','Corner radius',0,14,1]];
+const KEY='ferrix-schemes';
+const fresh=()=>Object.fromEntries(Object.entries(PRESETS).map(([k,p])=>[k,{...p.s}]));
+let st={pick:'graphite',view:'mr',mode:'both',sets:fresh()};
+try{const old=JSON.parse(localStorage.getItem(KEY));if(old&&PRESETS[old.pick])st={...st,...old,sets:{...st.sets,...old.sets}}}catch{}
+const pair=k=>PRESETS[k].fixed??[make(st.sets[k],false),make(st.sets[k],true)];
+
+const P={check:'<path d="M20 6 9 17l-5-5"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',warn:'<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3zM12 9v4M12 17h.01"/>',down:'<path d="m6 9 6 6 6-6"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',merge:'<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',load:'<path d="M21 12a9 9 0 1 1-6.2-8.6"/>'};
+const ic=(n,c='')=>`<svg class="${c}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+const badge=(k,i,t)=>`<span class="badge ${k}">${i?ic(i):''}${t}</span>`;
+const passed=badge('success','check','Passed'),failed=badge('failure','x','Failed'),running=badge('pending','clock','Running');
+const head=`<div class="head"><span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.5 21 6.7v10.6l-9 5.2-9-5.2V6.7z"/><path fill="var(--panel)" d="M9 7h7v2.4h-4.4v2h3.8v2.4h-3.8V17H9z"/></svg>Ferrix</span><span class="avatar" role="img" aria-label="Ada Lovelace">AL</span></div>`;
+const field=(m,id,label,o='',help='',err='')=>`<div class="field"><label for="${id}-${m}">${label}</label><input class="inp" id="${id}-${m}" ${o} ${err?'aria-invalid="true"':''} ${help||err?`aria-describedby="${id}-${m}-d"`:''}>${err?`<small class="err" id="${id}-${m}-d">${ic('x')}${err}</small>`:help?`<small id="${id}-${m}-d">${help}</small>`:''}</div>`;
+const menu=(label,cls='sec')=>`<div class="menu"><button type="button" class="btn ${cls}" data-menu aria-expanded="false" ${label?'':'aria-label="More actions"'}>${label?label+ic('down'):ic('more')}</button><ul><li><button type="button">Copy branch name</button></li><li><button type="button">Mark as draft</button></li><li><button type="button" class="red" data-dialog>Close merge request</button></li></ul></div>`;
+const dialog=`<dialog aria-label="Close this merge request?"><h2 class="t1" style="font-size:18px">Close this merge request?</h2><p>The branch stays as it is, and you can open the merge request again.</p><div class="row"><button type="button" class="btn sec" data-close autofocus>Keep it open</button><button type="button" class="btn dan" data-close>Close it</button></div></dialog>`;
+const VIEWS={
+mr:m=>`${head}<div class="body"><nav class="crumb" aria-label="Breadcrumb"><span>acme</span>›<span>backend</span>›<b>!128</b></nav>
+<div><h3 class="t1">Show failed tests in the merge request</h3><p class="muted" style="margin-top:6px">Ada wants to merge <code>feat/failed-tests</code> into <code>main</code></p></div>
+<div class="row"><button type="button" class="btn pri" data-load>${ic('merge')}Merge</button><button type="button" class="btn sec">Review changes</button>${menu('', 'ghost icon')}</div>
+<div class="tabs" role="group" aria-label="Merge request">${['Overview','Commits','Changes','Pipelines'].map((t,i)=>`<button type="button" aria-pressed="${!i}">${t}${i==1?badge('neutral','','12'):''}</button>`).join('')}</div>
+<div class="notice failure">${ic('x')}<div><b>2 tests failed</b><p>Both ran in the job <a class="lnk" href="#checks">integration</a>.</p></div></div>
+<div class="card scroll" tabindex="0" role="region" aria-label="Jobs"><table><thead><tr><th>Job</th><th>Status</th><th>Duration</th></tr></thead><tbody><tr><td>build</td><td>${passed}</td><td>1 min 48 s</td></tr><tr><td>integration</td><td>${failed}</td><td>4 min 12 s</td></tr><tr><td>browser</td><td>${running}</td><td>2 min 5 s</td></tr></tbody></table></div></div>${dialog}`,
+form:m=>`${head}<div class="body"><div class="card form"><div><h3 class="t1">Create your account</h3><p class="muted" style="margin-top:4px">You were invited to Ferrix.</p></div>
+${field(m,'user','Username','value="ada"','You cannot change it later.')}${field(m,'name','Display name','value="Ada Lovelace"','How others see you.')}${field(m,'mail','Email address','value="ada@"','','Enter an email address such as ada@example.com.')}${field(m,'pw','Password','type="password" autocomplete="off"','15 to 128 characters. Several words in a row work well.')}
+<button type="button" class="btn pri" data-load>Create account</button></div></div>`,
+parts:m=>`${head}<div class="body">
+<div class="card sect"><h3>Buttons</h3><div class="row"><button type="button" class="btn pri" data-load>Merge</button><button type="button" class="btn sec">Cancel</button><button type="button" class="btn ghost">Skip</button><button type="button" class="btn dan" data-dialog>Close</button></div><div class="row"><button type="button" class="btn pri" disabled>Merge</button><button type="button" class="btn pri" disabled>${ic('load','spin')}Merging</button>${menu('Actions')}</div></div>
+<div class="card sect"><h3>Status</h3><div class="row">${passed}${failed}${running}${badge('info','info','New')}${badge('neutral','','Draft')}</div></div>
+<div class="card sect"><h3>Fields</h3>${field(m,'pn','Project name','value="backend"')}<div class="field"><label for="role-${m}">Role</label><div class="sel"><select class="inp" id="role-${m}"><option>Developer<option>Maintainer<option>Reader</select>${ic('down')}</div></div>
+<label class="check"><input class="box" type="checkbox" id="c-${m}" checked>Notify me about new merge requests</label><label class="check"><input class="sw" type="checkbox" role="switch" id="s-${m}" checked>Allow invitations</label></div>
+<div class="notice info">${ic('info')}<div><b>Maintenance on Sunday</b><p>Pushes are paused from 02:00 to 03:00 UTC.</p></div></div><div class="notice success">${ic('check')}<div><b>Merged into main</b></div></div><div class="notice pending">${ic('warn')}<div><b>Pipeline outdated</b><p>The branch changed after the last run. <a class="lnk" href="#checks">Show the pipeline</a></p></div></div></div>${dialog}`};
+
+const ld=(a,b)=>a===b?a:`light-dark(${a}, ${b})`;
+const fmt=(k,v)=>k==='r'?v+'px':k==='nc'||k==='ac'?v.toFixed(3):v+'°';
+const track=(k,s)=>{const row=f=>`linear-gradient(to right,${Array.from({length:13},(_,i)=>f(i/12)).join()})`;
+  if(k==='nh')return row(x=>hex(.75,.05,x*360));if(k==='ah'||k==='bh')return row(x=>hex(.62,.14,x*360));
+  if(k==='nc')return row(x=>hex(.75,x*.06,s.nh));if(k==='ac')return row(x=>hex(.6,.03+x*.19,s.ah));return''};
+
+$('sliders').innerHTML=SLIDERS.map(([k,l,a,b,step])=>`<div class="ctl"><label for="s-${k}">${l}<output id="o-${k}" for="s-${k}"></output></label><input type="range" id="s-${k}" min="${a}" max="${b}" step="${step}"></div>`).join('');
+const press=(id,v)=>{for(const b of $(id).children)b.setAttribute('aria-pressed',b.dataset.v===String(v))};
+function panes(){$('panes').innerHTML=(st.mode==='both'?['light','dark']:[st.mode]).map(m=>`<div class="pane ${m}" role="group" aria-label="${m==='light'?'Light':'Dark'}">${VIEWS[st.view](m)}</div>`).join('');press('views',st.view);press('modes',st.mode)}
+let css='';
+function paint(){
+  const p=PRESETS[st.pick],s=st.sets[st.pick],[l,d]=pair(st.pick),root=document.documentElement.style;
+  for(const k in l)root.setProperty('--'+k,ld(l[k],d[k]));
+  root.setProperty('--r',s.r+'px');
+  $('presets').innerHTML=Object.entries(PRESETS).map(([k,q])=>{const[a,b]=pair(k);return`<button type="button" class="preset" data-k="${k}" aria-pressed="${k===st.pick}"><i>${[a.page,a.hover,a.text,a['accent-bg'],a.brand,b['accent-bg'],b.page].map(c=>`<u style="background:${c}"></u>`).join('')}</i><b>${q.name}</b><span>${q.about}</span></button>`}).join('');
+  for(const[k]of SLIDERS){const e=$('s-'+k);e.value=s[k];e.disabled=!!p.fixed&&k!=='r'||(s.ink&&(k==='ah'||k==='ac'));e.style.setProperty('--track',track(k,s)||'var(--border)');$('o-'+k).textContent=e.disabled?'':fmt(k,s[k])}
+  press('ink',s.ink);for(const b of $('ink').children)b.disabled=!!p.fixed;
+  const pairs=[['Text on the page','text','page',4.5],['Muted text on hover','text-muted','hover',4.5],['Link on a panel','accent','panel',4.5],['Link on hover','accent','hover',4.5],['Main button','accent-fg','accent-bg',4.5],['Edge of a field','border-strong','panel',3],['Logo','brand','panel',3],...['success','failure','pending','info','neutral'].map(k=>[{success:'Passed',failure:'Failed',pending:'Running',info:'New',neutral:'Draft'}[k],k+'-fg',k+'-bg',4.5])];
+  const num=(v,ok)=>`<span class="${ok?'':'bad'}">${(Math.floor(v*10)/10).toFixed(1)}${ok?'':' too low'}</span>`;
+  $('checks').innerHTML=pairs.map(([t,a,b,n])=>{const x=con(l[a],l[b]),y=con(d[a],d[b]);return`<li><span>${t}</span>${num(x,x>=n)}${num(y,y>=n)}</li>`}).join('');
+  $('apart').innerHTML=[['Failed','failure-fg'],['Running','pending-fg']].flatMap(([t,k])=>[['',c=>c],[' with red-green colour blindness',deut]].map(([w,f])=>{const v=Math.min(...[l,d].map(x=>dE(f(C.rgb(x.accent)),f(C.rgb(x[k])))));return`<li><span>${t}${w}</span><span>${v.toFixed(0)}</span><span class="${v<15?'bad':''}">${v<15?'Easy to confuse':'Distinct'}</span></li>`})).join('');
+  $('tokens').innerHTML=Object.keys(l).map(k=>`<div class="tok"><div><u style="background:${l[k]}"></u><u style="background:${d[k]}"></u></div><p>${k}<code>${l[k]} ${d[k]}</code></p></div>`).join('');
+  css=Object.keys(l).map(k=>`--color-${k}: ${ld(l[k],d[k])};`).join('\n')+`\n--radius-md: ${s.r}px;`;$('css').textContent=css;
+  try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}
+}
+const copy=async(b,text)=>{const was=b.dataset.t??=b.textContent;try{await navigator.clipboard.writeText(text);b.textContent='Copied'}catch{b.textContent='Copying was refused'}setTimeout(()=>b.textContent=was,1500)};
+$('presets').addEventListener('click',e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(k){st.pick=k;paint();document.querySelector(`[data-k=${k}]`).focus()}});
+$('sliders').addEventListener('input',e=>{st.sets[st.pick][e.target.id.slice(2)]=+e.target.value;paint()});
+$('ink').addEventListener('click',e=>{if(e.target.dataset.v){st.sets[st.pick].ink=+e.target.dataset.v;paint()}});
+$('reset').addEventListener('click',()=>{st.sets[st.pick]={...PRESETS[st.pick].s};paint()});
+for(const[id,key]of[['views','view'],['modes','mode']])$(id).addEventListener('click',e=>{if(e.target.dataset.v){st[key]=e.target.dataset.v;panes();paint()}});
+$('copy-css').addEventListener('click',e=>copy(e.currentTarget,css));
+$('copy-choice').addEventListener('click',e=>{const s=st.sets[st.pick];copy(e.currentTarget,`Scheme ${PRESETS[st.pick].name}: `+(PRESETS[st.pick].fixed?`radius ${s.r}px`:`main button ${s.ink?'black/white':'accent'}, grey ${s.nh}°/${s.nc}, accent ${s.ah}°/${s.ac}, logo ${s.bh}°, radius ${s.r}px`))});
+const shut=x=>document.querySelectorAll('.menu.open').forEach(m=>{if(m!==x){m.classList.remove('open');m.firstElementChild.setAttribute('aria-expanded','false')}});
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button'),m=t?.matches('[data-menu]')?t.parentElement:null;shut(m);
+  if(m)t.setAttribute('aria-expanded',m.classList.toggle('open'));
+  if(t?.matches('[data-dialog]'))t.closest('.pane').querySelector('dialog').showModal();
+  if(t?.matches('[data-close]'))t.closest('dialog').close();
+  if(t?.closest('.tabs'))for(const b of t.parentElement.children)b.setAttribute('aria-pressed',b===t);
+  if(t?.matches('[data-load]')){const was=t.innerHTML;t.style.width=t.offsetWidth+'px';t.disabled=true;t.innerHTML=ic('load','spin');setTimeout(()=>{t.innerHTML=was;t.disabled=false;t.style.width=''},1400)}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const o=document.querySelector('.menu.open');shut();o?.firstElementChild.focus()}});
+panes();paint();
+}
+</script>
+</body>
+</html>
