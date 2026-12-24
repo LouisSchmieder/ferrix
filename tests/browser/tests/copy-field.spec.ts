@@ -82,7 +82,8 @@ test.describe("with a clipboard that the test controls", () => {
     });
     await copyButton(page).click();
     await expect(field(page)).toBeFocused();
-    await expect(page.locator(".book-canvas").getByRole("status")).toBeEmpty();
+    // Read once: a retry would wait until the timer of the first click empties it.
+    expect(await page.locator(".book-canvas").getByRole("status").textContent()).toBe("");
   });
 });
 

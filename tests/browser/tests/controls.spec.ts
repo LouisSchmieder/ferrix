@@ -200,17 +200,35 @@ test("a click on the icon of a select reaches the field", async ({ page }) => {
   expect(reached).toBe("select-filled");
 });
 
-test("pressing is faster than a change of colour, and a switch slower", async ({ page }) => {
+test("pressing is faster than a change of colour, and a switch slower", async ({ page, browserName }) => {
   await page.goto(`${DESIGN_BOOK}button/primary/`);
   const button = canvas(page).getByRole("button");
   expect(await style(button, "transition-property")).toMatch(/^translate, color/);
   expect(await style(button, "transition-duration")).toMatch(/^0\.1s, 0\.15s/);
+
+  // Firefox does not style the list of a select.
+  if (browserName !== "firefox") {
+    await page.goto(`${DESIGN_BOOK}select/filled/`);
+    const durations = await style(canvas(page).getByLabel("Role"), "transition-duration", "::picker(select)");
+    expect(new Set(durations.split(", "))).toEqual(new Set(["0.2s"]));
+  }
 
   await page.goto(`${DESIGN_BOOK}switch/off/`);
   const control = canvas(page).getByRole("switch");
   expect(await style(control, "transition-duration")).toBe("0.2s");
   expect(await style(control, "transition-duration", "::before")).toBe("0.2s");
 });
+
+for (const address of ["button/primary/", "button/secondary/", "button/danger/", "button/ghost/"]) {
+  test(`${address} changes its surface under the pointer`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(DESIGN_BOOK + address);
+    const button = canvas(page).getByRole("button");
+    const before = await style(button, "background-color");
+    await button.hover();
+    expect(await style(button, "background-color")).not.toBe(before);
+  });
+}
 
 for (const { theme, edge } of [
   { theme: "standard", edge: false },

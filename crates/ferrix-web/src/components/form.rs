@@ -99,8 +99,8 @@ const LINE: &str = "h-9 pointer-coarse:h-10";
 const LABEL: &str = "font-medium";
 /// The classes around a label, its field and their texts.
 const FIELD: &str = "flex w-full max-w-sm flex-col gap-1.5";
-/// The classes of a checkbox and a switch, after those of their shape and border. On touch screens an invisible
-/// area of at least 40px around the control takes taps, too.
+/// The classes of a checkbox and a switch, after those of their shape and border. On touch
+/// screens an invisible area of at least 40px around the control takes taps, too.
 const TOGGLE: &str = "relative shrink-0 appearance-none border bg-panel transition checked:bg-accent-bg disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-3";
 
 /// A checkbox or switch with its label and texts to the right.
