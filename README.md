@@ -51,6 +51,8 @@ Ferrix listens on `127.0.0.1:3000`. Set `FERRIX_LISTEN_ADDRESS` to change that:
 FERRIX_LISTEN_ADDRESS=127.0.0.1:8080 cargo run
 ```
 
+The [public URL](#public-url) does not follow by itself, so set it as well.
+
 ### Public URL
 
 `FERRIX_PUBLIC_URL` is the address under which browsers reach Ferrix, by default `http://localhost:3000`. Links such as those of invitations start with it, so set it for the server and for the commands below:

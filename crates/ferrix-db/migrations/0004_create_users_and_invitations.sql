@@ -16,6 +16,7 @@ CREATE TABLE email_addresses (
     is_primary boolean NOT NULL
 );
 
+-- Which letters outside ASCII have a lower case depends on the locale of the database.
 CREATE UNIQUE INDEX email_addresses_address ON email_addresses (lower(address));
 CREATE UNIQUE INDEX email_addresses_primary ON email_addresses (user_id) WHERE is_primary;
 CREATE INDEX email_addresses_user ON email_addresses (user_id);

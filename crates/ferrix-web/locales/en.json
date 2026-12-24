@@ -50,6 +50,8 @@
     "accepted_text": "Your username is {{ username }}.",
     "invalid_title": "This invitation is not valid",
     "invalid_text": "It may have expired or been used already. Ask for a new one.",
+    "unreadable_title": "Ferrix cannot read this form",
+    "unreadable_text": "It is too large or incomplete. Open the link of the invitation again.",
     "unavailable_title": "Ferrix cannot answer at the moment",
     "unavailable_text": "Try again in a few minutes."
   }

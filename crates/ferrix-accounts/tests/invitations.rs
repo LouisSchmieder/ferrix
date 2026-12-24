@@ -227,6 +227,13 @@ async fn an_unknown_revoked_or_expired_invitation_is_not_valid() {
             matches!(result, Err(AcceptError::InvalidInvitation)),
             "{result:?}"
         );
+        // Without an invitation, nobody learns what is wrong with the values either.
+        let invalid = NewUser::default();
+        let result = instance.accounts.accept_invitation(token, &invalid).await;
+        assert!(
+            matches!(result, Err(AcceptError::InvalidInvitation)),
+            "{result:?}"
+        );
     }
     assert_eq!(instance.select("SELECT count(*) FROM users").await, "0");
 }
@@ -380,4 +387,95 @@ async fn values_are_stored_without_surrounding_spaces_and_the_username_in_lower_
         instance.select(stored).await,
         "ada|Ada Lovelace|Ada@example.com"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_invitation_that_ends_while_someone_uses_it_creates_no_user() {
+    let instance = Instance::new().await;
+    for end in [
+        "UPDATE invitations SET revoked_at = now()",
+        "UPDATE invitations SET expires_at = now() - interval '1 minute'",
+    ] {
+        instance.execute("DELETE FROM invitations").await;
+        let token = instance.invite().await;
+        let mut other = PgConnection::connect(instance.database.url())
+            .await
+            .expect("a connection");
+        let mut change = other.begin().await.expect("a transaction");
+        sqlx::query(end)
+            .execute(&mut *change)
+            .await
+            .expect("the change");
+
+        // The first check still finds the invitation open, and the transaction waits for the change.
+        let release = async {
+            let waiting = "SELECT count(*) FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'";
+            while instance.select(waiting).await != "1" {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            change.commit().await.expect("the change is stored");
+        };
+        let user = ada();
+        let (result, ()) = tokio::join!(instance.accept(&token, &user), release);
+
+        assert!(
+            matches!(result, Err(AcceptError::InvalidInvitation)),
+            "{end}: {result:?}"
+        );
+        assert_eq!(instance.select("SELECT count(*) FROM users").await, "0");
+    }
+}
+
+#[tokio::test]
+async fn values_that_postgresql_cannot_store_are_problems_and_no_failure() {
+    let instance = Instance::new().await;
+    let token = instance.invite().await;
+    let user = NewUser {
+        username: "a\0b".to_owned(),
+        email: "a@b\0".to_owned(),
+        ..ada()
+    };
+
+    let problems = instance.problems(&token, &user).await;
+
+    assert_eq!(problems.username, Some(UsernameProblem::Invalid));
+    assert_eq!(problems.email, Some(EmailProblem::Invalid));
+}
+
+#[tokio::test]
+async fn the_tables_refuse_rows_that_contradict_the_rules() {
+    let instance = Instance::new().await;
+    let token = instance.invite().await;
+    instance.accept(&token, &ada()).await.expect("a user");
+    let mut connection = PgConnection::connect(instance.database.url())
+        .await
+        .expect("a connection");
+
+    for (statement, constraint) in [
+        (
+            "INSERT INTO users (username, display_name, is_instance_admin)
+             VALUES ('Grace', 'Grace', false)",
+            "users_username_check",
+        ),
+        (
+            "INSERT INTO email_addresses (user_id, address, is_primary)
+             SELECT id, 'other@example.com', true FROM users",
+            "email_addresses_primary",
+        ),
+        ("UPDATE invitations SET used_by = NULL", "invitations_check"),
+        (
+            "UPDATE invitations SET revoked_at = now()",
+            "invitations_check1",
+        ),
+    ] {
+        let error = sqlx::query(statement)
+            .execute(&mut connection)
+            .await
+            .expect_err(statement);
+        let violated = error
+            .as_database_error()
+            .and_then(|error| error.constraint());
+        assert_eq!(violated, Some(constraint), "{statement}");
+    }
 }

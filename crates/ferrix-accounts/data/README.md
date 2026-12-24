@@ -16,6 +16,8 @@ sys.stdout.writelines(p + "\n" for p in sorted(passwords) if 15 <= len(p) <= 128
 ' < xato-net-10-million-passwords-1000000.txt > common-passwords.txt
 ```
 
+The binary contains the list, so a release has to include this license.
+
 ## License of SecLists
 
 Copyright (c) 2018 Daniel Miessler

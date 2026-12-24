@@ -8,17 +8,17 @@ use axum::extract::rejection::PathRejection;
 use axum::extract::{DefaultBodyLimit, Form, FromRequest, Path, State};
 use axum::http::header::{CACHE_CONTROL, REFERRER_POLICY};
 use axum::http::{HeaderValue, Request, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::get;
 use axum::{Router, http::request::Parts};
 use ferrix_accounts::{
     AcceptError, Accounts, DisplayNameProblem, EmailProblem, NewUser, PasswordProblem, Problems,
-    UsernameProblem,
+    User, UsernameProblem,
 };
 use leptos::prelude::*;
 use serde::Deserialize;
 use tower_http::set_header::SetResponseHeaderLayer;
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::components::{
     Button, ButtonVariant, Notice, NoticeVariant, TextField, TextFieldKind, TextFieldProps,
@@ -72,8 +72,12 @@ struct FormState {
 #[derive(Clone)]
 enum Content {
     Form(FormState),
-    Accepted { username: String },
+    Accepted {
+        username: String,
+    },
     Invalid,
+    /// The form could not be read, with the status that says why.
+    Unreadable(StatusCode),
     Unavailable,
 }
 
@@ -84,6 +88,7 @@ impl Content {
             Self::Form(form) if form.is_rejected() => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Form(_) | Self::Accepted { .. } => StatusCode::OK,
             Self::Invalid => StatusCode::NOT_FOUND,
+            Self::Unreadable(status) => *status,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
@@ -125,7 +130,7 @@ async fn accept(
             let form = Form::from_request(Request::from_parts(parts.clone(), body), &()).await;
             match form {
                 Ok(Form(fields)) => submit(&accounts, &token, fields).await,
-                Err(rejection) => return rejection.into_response(),
+                Err(rejection) => Content::Unreadable(rejection.status()),
             }
         }
         Ok(false) => Content::Invalid,
@@ -151,6 +156,11 @@ async fn submit(accounts: &Accounts, token: &str, fields: Fields) -> Content {
     } else {
         accounts.accept_invitation(token, &new_user).await
     };
+    answer(result, new_user, passwords_differ)
+}
+
+/// What the page says after the form was sent.
+fn answer(result: Result<User, AcceptError>, new_user: NewUser, passwords_differ: bool) -> Content {
     let (problems, busy) = match result {
         Ok(user) => {
             return Content::Accepted {
@@ -159,7 +169,10 @@ async fn submit(accounts: &Accounts, token: &str, fields: Fields) -> Content {
         }
         Err(AcceptError::InvalidInvitation) => return Content::Invalid,
         Err(AcceptError::Rejected(problems)) => (problems, false),
-        Err(AcceptError::Busy) => (Problems::default(), true),
+        Err(error @ AcceptError::Busy) => {
+            warn!(%error, "refused to create a user");
+            (Problems::default(), true)
+        }
         Err(error @ (AcceptError::Hash(_) | AcceptError::Database(_))) => {
             return unavailable(&error);
         }
@@ -196,6 +209,7 @@ fn InvitationPage(content: Content) -> impl IntoView {
         Content::Form(_) => td_string!(locale, invitation.title).to_string(),
         Content::Accepted { .. } => td_string!(locale, invitation.accepted_title).to_string(),
         Content::Invalid => td_string!(locale, invitation.invalid_title).to_string(),
+        Content::Unreadable(_) => td_string!(locale, invitation.unreadable_title).to_string(),
         Content::Unavailable => td_string!(locale, invitation.unavailable_title).to_string(),
     };
     let breadcrumb = vec![Crumb {
@@ -210,6 +224,9 @@ fn InvitationPage(content: Content) -> impl IntoView {
         }
         Content::Invalid => {
             view! { <p class="mt-2">{td!(locale, invitation.invalid_text)}</p> }.into_any()
+        }
+        Content::Unreadable(_) => {
+            view! { <p class="mt-2">{td!(locale, invitation.unreadable_text)}</p> }.into_any()
         }
         Content::Unavailable => {
             view! { <p class="mt-2">{td!(locale, invitation.unavailable_text)}</p> }.into_any()
@@ -347,4 +364,38 @@ fn password_error(locale: Locale, problem: PasswordProblem) -> String {
         }
     }
     .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use any_spawner::Executor;
+    use axum::body::to_bytes;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_busy_server_asks_to_try_again_and_keeps_everything_but_the_password() {
+        let _ = Executor::init_tokio();
+        let new_user = NewUser {
+            username: "ada".to_owned(),
+            display_name: "Ada Lovelace".to_owned(),
+            email: "ada@example.com".to_owned(),
+            password: "correct horse battery".to_owned(),
+        };
+
+        let content = answer(Err(AcceptError::Busy), new_user, false);
+        let (parts, ()) = Request::new(()).into_parts();
+        let response = render(parts, content).await;
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("a page");
+        let page = String::from_utf8(body.to_vec()).expect("UTF-8");
+        assert!(page.contains("Ferrix is busy at the moment."), "{page}");
+        for value in ["ada", "Ada Lovelace", "ada@example.com"] {
+            assert!(page.contains(&format!("value=\"{value}\"")), "{page}");
+        }
+        assert!(!page.contains("correct horse battery"), "{page}");
+    }
 }

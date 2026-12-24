@@ -214,6 +214,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn at_most_4_passwords_are_hashed_at_once_and_others_wait_5_seconds() {
+        let hasher = Hasher::default();
+
+        assert_eq!(hasher.places.available_permits(), 4);
+        assert_eq!(hasher.longest_wait, Duration::from_secs(5));
+    }
+
     #[tokio::test]
     async fn a_password_without_a_place_is_refused_after_a_while() {
         let hasher = Hasher::new(0, Duration::from_millis(10));

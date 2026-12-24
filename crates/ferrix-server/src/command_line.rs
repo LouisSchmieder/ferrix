@@ -70,6 +70,9 @@ fn duration(typed: &str) -> Option<Duration> {
         "w" => 7 * 24 * 60 * 60,
         _ => return None,
     };
+    if !number.chars().all(|character| character.is_ascii_digit()) {
+        return None;
+    }
     let number: u64 = number.parse().ok()?;
     number.checked_mul(unit).map(Duration::from_secs)
 }
@@ -134,6 +137,7 @@ mod tests {
             "7y",
             "7D",
             "-1d",
+            "+7d",
             "1.5h",
             "1d12h",
             "7 d",

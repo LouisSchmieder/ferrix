@@ -658,6 +658,12 @@ fn an_invitation_from_the_command_line_creates_an_instance_admin_once() {
     let page = page.text().expect("a page");
     assert!(page.contains(">Create your account</h1>"), "{page}");
     assert!(page.contains("<form method=\"post\""), "{page}");
+    // Password managers then offer a new password.
+    assert_eq!(
+        page.matches("autocomplete=\"new-password\"").count(),
+        2,
+        "{page}"
+    );
 
     let accepted = server.post(&path, "en", &form());
     assert_eq!(accepted.status(), 200);
@@ -714,6 +720,7 @@ fn without_a_valid_link_every_answer_is_the_same_and_nobody_joins() {
     assert!(!expected.contains("<form"), "{expected}");
 
     let grace = form_with(&[("username", "grace"), ("email", "grace@example.com")]);
+    let large = "a".repeat(16 * 1024);
     for path in [
         &*used,
         &*revoked,
@@ -727,6 +734,9 @@ fn without_a_valid_link_every_answer_is_the_same_and_nobody_joins() {
             server.post(path, "en", &grace),
             server.post(path, "en", &form()),
             server.post(path, "en", &[]),
+            // Would name the taken values, or say that the form is too large.
+            server.post(path, "en", &form_with(&[("password_repeated", "other")])),
+            server.post(path, "en", &[("display_name", &large)]),
         ] {
             assert_eq!(answer.status(), 404, "{path}");
             assert_eq!(content(answer), expected, "{path}");
@@ -777,6 +787,11 @@ fn a_form_that_is_too_large_is_refused() {
     let refused = server.post(&path, "en", &[("display_name", &large)]);
 
     assert_eq!(refused.status(), 413);
+    let page = refused.text().expect("a page");
+    assert!(
+        page.contains(">Ferrix cannot read this form</h1>"),
+        "{page}"
+    );
 }
 
 #[test]
@@ -843,6 +858,7 @@ fn the_pages_of_an_invitation_show_no_english_text_in_the_pseudo_language() {
     assert_eq!(server.post(&first, "en", &form()).status(), 200);
     let long_name = "a".repeat(101);
     let long_password = "a".repeat(129);
+    let too_large = "a".repeat(16 * 1024);
 
     let pages_in = |language: &str| {
         let path = invitation(&database);
@@ -865,6 +881,7 @@ fn the_pages_of_an_invitation_show_no_english_text_in_the_pseudo_language() {
             post(&[("display_name", &long_name), ("password", &long_password)]),
             post(&[]),
         ];
+        pages.push(post(&[("display_name", &too_large)]));
         // Someone else for each language, because the invitation creates a user.
         let (username, email) = match language {
             "en" => ("grace", "grace@example.com"),
@@ -886,7 +903,7 @@ fn the_pages_of_an_invitation_show_no_english_text_in_the_pseudo_language() {
     let texts = english_texts()
         .into_iter()
         .filter(|(key, _)| key.starts_with("invitation."))
-        // Shown only while many people join at the same moment.
+        // Shown only while many people join at the same moment, and tested in `ferrix-web`.
         .filter(|(key, _)| key != "invitation.busy_text")
         .map(|(key, text)| (key, text.replace("{{ username }}", "grace")));
     assert_translated(texts, &english, &pseudo);
